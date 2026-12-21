@@ -6,6 +6,9 @@ import json
 import sys
 from pathlib import Path
 
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 HERE = Path(__file__).resolve().parent
 EXPECTED = json.loads((HERE / "fixtures" / "expected-summary.json").read_text(encoding="utf-8"))

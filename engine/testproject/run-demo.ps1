@@ -16,6 +16,7 @@ New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $jsonPath = Join-Path $OutputDirectory 'result.json'
 $csvPath = Join-Path $OutputDirectory 'schedule.csv'
 $htmlPath = Join-Path $OutputDirectory 'draft-dossier.html'
+$env:PYTHONIOENCODING = 'utf-8'
 $projectDataPath = Join-Path $projectDir 'fixtures\project-data.template.json'
 
 if ($EnginePath) {
