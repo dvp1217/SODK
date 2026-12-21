@@ -1,9 +1,9 @@
 ;;; SODK Pilot for AutoCAD 2024
-;;; Release: V1.0.3
+;;; Release: V1.0.4
 ;;; Generates marked-up SODK draft overlays and a segment schedule from selected
 ;;; 2D/3D AutoCAD curves. Engineering decisions remain the user's responsibility.
 (vl-load-com)
-(setq *sodk-version* "1.0.3")
+(setq *sodk-version* "1.0.4")
 (setq *sodk-regapp* "SODK2024")
 
 (defun sodk:ensure-layer (name color /)
@@ -96,18 +96,23 @@
   (sodk:make-text midpoint textheight label "SODK2024-LABELS")
 )
 
-(defun sodk:startup-update-check (/ bundle lsp updater commandline)
-  (setq lsp (findfile "SODK2024.lsp"))
-  (if lsp
+(defun sodk:companion-path (name / appdata folder full)
+  (setq appdata (getenv "APPDATA"))
+  (if appdata
+    (setq folder (strcat appdata (chr 92) "Autodesk" (chr 92) "ApplicationPlugins"
+                         (chr 92) "SODK2024.bundle" (chr 92) "Contents" (chr 92) "Windows"))
+  )
+  (if folder (setq full (strcat folder (chr 92) name)))
+  (if (and full (vl-file-syst-exists-p full)) full (findfile name))
+)
+
+(defun sodk:startup-update-check (/ updater commandline)
+  (setq updater (sodk:companion-path "SODKUpdate.ps1"))
+  (if updater
     (progn
-      (setq bundle (vl-filename-directory lsp))
-      (setq updater (strcat bundle "\\SODKUpdate.ps1"))
-      (if (findfile updater)
-        (progn
-          (setq commandline (strcat "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"" updater "\" -StartupCheck"))
-          (startapp "powershell.exe" commandline)
-        )
-      )
+      (setq commandline (strcat "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "
+                                (chr 34) updater (chr 34) " -StartupCheck"))
+      (startapp "powershell.exe" commandline)
     )
   )
 )
@@ -119,21 +124,16 @@
   (princ)
 )
 
-(defun c:SODKUPDATE (/ lsp updater commandline)
-  (setq lsp (findfile "SODK2024.lsp"))
-  (if lsp
+(defun c:SODKUPDATE (/ updater commandline)
+  (setq updater (sodk:companion-path "SODKUpdate.ps1"))
+  (if updater
     (progn
-      (setq updater (strcat (vl-filename-directory lsp) "\\SODKUpdate.ps1"))
-      (if (findfile updater)
-        (progn
-          (setq commandline (strcat "-NoProfile -ExecutionPolicy Bypass -File \"" updater "\" -Force"))
-          (startapp "powershell.exe" commandline)
-          (princ "\nЗапущена проверка стабильного релиза GitHub. При обновлении перезапустите AutoCAD.")
-        )
-        (princ "\nНе найден модуль обновления. Переустановите пакет SODK2024.")
-      )
+      (setq commandline (strcat "-NoProfile -ExecutionPolicy Bypass -File "
+                                (chr 34) updater (chr 34) " -Force"))
+      (startapp "powershell.exe" commandline)
+      (princ "\nЗапущена проверка стабильного релиза GitHub. При обновлении перезапустите AutoCAD.")
     )
-    (princ "\nПакет SODK2024 не найден в путях AutoCAD.")
+    (princ "\nМодуль обновления не найден. Переустановите пакет SODK2024.")
   )
   (princ)
 )
@@ -300,14 +300,8 @@
   )
 )
 
-(defun sodk:engine-path (/ lsp candidate resolved)
-  (setq lsp (findfile "SODK2024.lsp"))
-  (if lsp
-    (setq candidate (strcat (vl-filename-directory lsp) "\\sodk-engine.exe"))
-  )
-  (if candidate (setq resolved (findfile candidate)))
-  (if (null resolved) (setq resolved (findfile "sodk-engine.exe")))
-  resolved
+(defun sodk:engine-path ()
+  (sodk:companion-path "sodk-engine.exe")
 )
 
 (defun c:SODKOPT (/ *error* olderr ss factor maxzone mingap step snap clicktol strategy
@@ -325,7 +319,7 @@
   )
   (setq engine (sodk:engine-path))
   (if (null engine)
-    (princ "\nGo-движок не найден. Переустановите SODK Pilot V1.0.3 или проверьте каталог ApplicationPlugins.")
+    (princ "\nGo-движок не найден. Переустановите SODK Pilot V1.0.4 или проверьте каталог ApplicationPlugins.")
     (progn
       (princ "\nВыберите независимые непрерывные контрольные прогоны: LINE, полилинии или дуги.")
       (princ "\nКаждый объект считается отдельным участком между уже существующими граничными точками; ветвления автоматически не распознаются.")

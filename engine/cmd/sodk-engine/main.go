@@ -24,7 +24,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("SODK Go Engine 1.0.3")
+		fmt.Println("SODK Go Engine 1.0.4")
 		return
 	}
 	if *inputPath == "" || (*jsonPath == "" && *csvPath == "") {

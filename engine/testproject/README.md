@@ -20,7 +20,7 @@ The script writes JSON and CSV into a temporary folder and verifies them. The sa
 
 ## AutoCAD 2024 smoke checklist
 
-This is a manual runtime check; it was not run in the development environment. It requires AutoCAD 2024 x64 and the published V1.0.3 installer, which includes the Go executable and `SODKOPT`.
+This is a manual runtime check; it was not run in the development environment. It requires AutoCAD 2024 x64 and the published V1.0.4 installer, which includes the Go executable and `SODKOPT`.
 
 1. Open `drawing/SODK-Optimizer-TestProject.dxf` in AutoCAD 2024 and save a disposable copy as DWG.
 2. Run `SODKOPT` and select just the 600 m route line. Enter metres-per-drawing-unit `1`, max zone `250`, minimum gap `30`, step `1`, snap radius `5`, strategy `Balanced`; mark the two chamber centers at stations 200 m and 400 m. Expected: two markers on `SODK2024-OPT-BALANCED`, no route-line edits.
