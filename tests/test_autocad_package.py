@@ -11,8 +11,8 @@ ENGINE_DIR = ROOT / "engine"
 
 def test_bundle_targets_autocad_2024_only():
     root = ET.parse(BUNDLE / "PackageContents.xml").getroot()
-    assert root.attrib["AppVersion"] == "1.0.5"
-    assert (BUNDLE / "Contents" / "Windows" / "SODK.version").read_text(encoding="utf-8").strip() == "1.0.5"
+    assert root.attrib["AppVersion"] == "1.0.6"
+    assert (BUNDLE / "Contents" / "Windows" / "SODK.version").read_text(encoding="utf-8").strip() == "1.0.6"
     runtime = root.find("RuntimeRequirements")
     assert runtime is not None
     assert runtime.attrib["SeriesMin"] == runtime.attrib["SeriesMax"] == "R24.3"
@@ -57,6 +57,8 @@ def test_lisp_parentheses_are_balanced_and_required_commands_exist():
     assert "(entmake (list" in source
     assert "entmakex" not in source
     assert '(sodk:companion-path "sodk-engine.exe")' in source
+    assert '(sodk:companion-path "project-data.template.json")' in source
+    assert (BUNDLE / "Contents" / "Windows" / "project-data.template.json").is_file()
     assert '(findfile name)' in source
     assert '(defun sodk:engine-path' in source
     assert '(setq engine (sodk:engine-path))' in source
@@ -67,6 +69,14 @@ def test_lisp_parentheses_are_balanced_and_required_commands_exist():
     assert 'vl-file-syst-exists-p' not in source
     assert '"schemaVersion\\":1' in source
     assert "-strategy " in source
+    assert '" -html \\"' in source
+    assert '" -project \\"' in source
+    assert "экономичный" in source
+    assert "1 — камера, 2 — угол" in source
+    assert "Сформировать черновой HTML-комплект" in source
+    assert 'initget "Economy Balanced Precision Access"' not in source
+    assert 'initget "Chamber Bend"' not in source
+    assert "Комплект-СОДК-черновик.html" in source
 
 
 def test_updater_uses_latest_release_and_verifies_hash_without_tokens():
@@ -81,6 +91,8 @@ def test_updater_uses_latest_release_and_verifies_hash_without_tokens():
 def test_installer_is_per_user_and_targets_autocad_plugin_folder():
     script = (ROOT / "installer" / "SODK2024.iss").read_text(encoding="utf-8")
     assert "PrivilegesRequired=lowest" in script
+    assert "MessagesFile: \"compiler:Languages\\Russian.isl\"" in script
+    assert "AppName=Пилот СОДК для AutoCAD 2024" in script
     assert "ApplicationPlugins\\SODK2024.bundle" in script
     assert "SODK2024.bundle\\*" in script
 
@@ -98,6 +110,13 @@ def test_go_engine_is_dependency_free_and_release_pipeline_builds_it():
         assert source.is_file()
     workflow = (ROOT / ".github" / "workflows" / "release-autocad2024.yml").read_text(encoding="utf-8")
     assert "go test ./..." in workflow
+    assert (ENGINE_DIR / "internal" / "docpack" / "input.go").is_file()
+    assert (ENGINE_DIR / "internal" / "docpack" / "input_test.go").is_file()
+    assert (ENGINE_DIR / "testproject" / "fixtures" / "project-data.template.json").is_file()
+    cli = (ENGINE_DIR / "cmd" / "sodk-engine" / "main.go").read_text(encoding="utf-8")
+    assert "файл исходных проектных данных JSON" in cli
+    assert "Экономичный" in cli or "экономичный" in cli
+    assert "ТИП_ЗАПИСИ" in cli
     assert "GOOS = 'windows'" in workflow
     assert "sodk-engine.exe" in workflow
     assert "Validate release version" in workflow

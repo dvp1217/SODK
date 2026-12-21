@@ -1,9 +1,9 @@
-;;; SODK Pilot for AutoCAD 2024
-;;; Release: V1.0.5
+;;; Пилот СОДК для AutoCAD 2024
+;;; Release: V1.0.6
 ;;; Generates marked-up SODK draft overlays and a segment schedule from selected
 ;;; 2D/3D AutoCAD curves. Engineering decisions remain the user's responsibility.
 (vl-load-com)
-(setq *sodk-version* "1.0.5")
+(setq *sodk-version* "1.0.6")
 (setq *sodk-regapp* "SODK2024")
 
 (defun sodk:ensure-layer (name color /)
@@ -122,7 +122,7 @@
 )
 
 (defun c:SODKABOUT ()
-  (princ (strcat "\nSODK Pilot для AutoCAD 2024, версия " *sodk-version* "."))
+  (princ (strcat "\nПилот СОДК для AutoCAD 2024, версия " *sodk-version* "."))
   (princ "\nКоманды: SODKGEN — разметка и ведомость; SODKOPT — предварительное размещение точек; SODKUPDATE — проверить обновления.")
   (princ "\nРезультат — проектный черновик; проверка соответствия нормам и выпуск РД автоматически не выполняются.")
   (princ)
@@ -191,7 +191,7 @@
             (setq handle (cdr (assoc 5 (entget ename))))
             (setq count (1+ count) total (+ total len))
             (setq rows (append rows (list (list (strcat "S" (itoa count)) layername (rtos len 2 2) (if (> dia 0) (itoa dia) "—")))))
-            (setq label (strcat "S" (itoa count) "  L=" (rtos len 2 1) " m" (if (> dia 0) (strcat "  DN" (itoa dia)) "")))
+            (setq label (strcat "S" (itoa count) "  L=" (rtos len 2 1) " м" (if (> dia 0) (strcat "  Ду" (itoa dia)) "")))
             (sodk:curve-label ename textheight label)
           )
           (princ (strcat "\nПропуск объекта " (itoa (1+ i)) ": AutoCAD не вернул длину кривой."))
@@ -203,7 +203,7 @@
         (progn
           (princ (strcat "\nВсего измерено участков: " (itoa count) ". Теперь отметьте контрольные точки кликами по чертежу."))
           (setq cpcount 0)
-          (while (setq point (getpoint "\nТочка контроля (Enter — завершить): "))
+          (while (setq point (getpoint "\nТочка контроля (Ввод — завершить): "))
             (setq point (trans point 1 0))
             (if (sodk:near-selected-curve point ss tol)
               (progn
@@ -310,7 +310,7 @@
 
 (defun c:SODKOPT (/ *error* olderr ss factor maxzone mingap step snap clicktol strategy
                     i ename obj handle runlength access point closest station kind records
-                    requestpath resultpath csvpath engine commandline shell exitcode stream
+                    requestpath resultpath csvpath htmlpath projectpath projecttemplate htmlchoice strategychoice strategyname kindchoice engine commandline shell exitcode stream
                     line fields meta pointrows textheight markerlayer markercolor position
                     drawpoint skipped drawn alltotal maxseen)
   (setq olderr *error*)
@@ -323,7 +323,7 @@
   )
   (setq engine (sodk:engine-path))
   (if (null engine)
-    (princ "\nGo-движок не найден. Переустановите SODK Pilot V1.0.5 или проверьте каталог ApplicationPlugins.")
+    (princ "\nРасчётный модуль не найден. Переустановите пакет СОДК или проверьте каталог ApplicationPlugins.")
     (progn
       (princ "\nВыберите независимые непрерывные контрольные прогоны: LINE, полилинии или дуги.")
       (princ "\nКаждый объект считается отдельным участком между уже существующими граничными точками; ветвления автоматически не распознаются.")
@@ -344,10 +344,27 @@
           (initget 4)
           (setq snap (getreal "\nРадиус привязки к отмеченным камерам/углам, м <0>: "))
           (if (null snap) (setq snap 0.0))
-          (initget "Economy Balanced Precision Access")
-          (setq strategy (getkword "\nВариант [Economy/Balanced/Precision/Access] <Balanced>: "))
-          (if (null strategy) (setq strategy "Balanced"))
-          (setq strategy (strcase strategy))
+          (setq strategychoice nil)
+          (while (not (and (numberp strategychoice) (<= 1 strategychoice 4)))
+            (setq strategychoice (getint "\nВариант: 1 — экономичный; 2 — сбалансированный; 3 — короткие зоны; 4 — доступные места <2>: "))
+            (if (null strategychoice) (setq strategychoice 2))
+          )
+          (setq strategy (nth (1- strategychoice) '("ECONOMY" "BALANCED" "PRECISION" "ACCESS")))
+          (setq strategyname (nth (1- strategychoice) '("Экономичный" "Сбалансированный" "Короткие зоны" "Доступные места")))
+          (setq htmlchoice (getint "\nСформировать черновой HTML-комплект? 1 — Да, 0 — Нет <0>: "))
+          (if (= htmlchoice 1)
+            (progn
+              (setq htmlpath (getfiled "Сохранить черновой комплект СОДК" "Комплект-СОДК-черновик.html" "html" 1))
+              (if htmlpath
+                (progn
+                  (setq projecttemplate (sodk:companion-path "project-data.template.json"))
+                  (setq projectpath
+                    (getfiled "Выберите заполненную копию шаблона исходных данных; Отмена — оставить поля незаполненными"
+                              (if projecttemplate projecttemplate "project-data.template.json") "json" 0))
+                )
+              )
+            )
+          )
           (setq clicktol (/ 0.05 factor))
           (setq records nil i 0)
           (while (< i (sslength ss))
@@ -356,17 +373,19 @@
             (setq handle (cdr (assoc 5 (entget ename))))
             (setq runlength (* (vlax-curve-getDistAtParam obj (vlax-curve-getEndParam obj)) factor))
             (setq access nil)
-            (princ (strcat "\nПрогон R" (itoa (1+ i)) ": отмечайте камеры/углы щелчком; Enter завершит ввод для этого прогона."))
-            (while (setq point (getpoint "\nКамера/угол на выбранной трассе (Enter — закончить): "))
+            (princ (strcat "\nПрогон R" (itoa (1+ i)) ": отмечайте камеры/углы щелчком; Ввод завершит ввод для этого прогона."))
+            (while (setq point (getpoint "\nКамера/угол на выбранной трассе (Ввод — закончить): "))
               (setq point (trans point 1 0))
               (setq closest (vlax-curve-getClosestPointTo obj point))
               (if (<= (distance point closest) clicktol)
                 (progn
                   (setq station (* (vlax-curve-getDistAtPoint obj closest) factor))
-                  (initget "Chamber Bend")
-                  (setq kind (getkword "\nТип точки [Chamber/Bend] <Chamber>: "))
-                  (if (null kind) (setq kind "Chamber"))
-                  (setq kind (if (= (strcase kind) "BEND") "bend" "chamber"))
+                  (setq kindchoice nil)
+                  (while (not (and (numberp kindchoice) (<= 1 kindchoice 2)))
+                    (setq kindchoice (getint "\nТип точки: 1 — камера, 2 — угол <1>: "))
+                    (if (null kindchoice) (setq kindchoice 1))
+                  )
+                  (setq kind (if (= kindchoice 2) "bend" "chamber"))
                   (setq access (append access (list (list station kind))))
                 )
                 (princ "\nЩелчок дальше 50 мм от трассы — точка пропущена.")
@@ -379,17 +398,26 @@
           (setq resultpath (vl-filename-mktemp "sodk-result-" nil ".json"))
           (setq csvpath (vl-filename-mktemp "sodk-result-" nil ".csv"))
           (if (not (sodk:write-engine-request requestpath records maxzone mingap step snap))
-            (princ "\nНе удалось создать входной файл запроса Go-движка.")
+            (princ "\nНе удалось создать входной файл запроса расчётного модуля.")
             (progn
               (setq commandline
                 (strcat "\"" engine "\" -in \"" requestpath "\" -out \"" resultpath
                         "\" -csv \"" csvpath "\" -strategy " (strcase strategy T)))
+              (if htmlpath
+                (progn
+                  (setq commandline (strcat commandline " -html \"" htmlpath "\""))
+                  (if projectpath
+                    (setq commandline (strcat commandline " -project \"" projectpath "\""))
+                  )
+                )
+              )
               (setq shell (vlax-create-object "WScript.Shell"))
               (setq exitcode (vlax-invoke-method shell 'Run commandline 0 :vlax-true))
               (vlax-release-object shell)
-              (if (or (not (numberp exitcode)) (/= exitcode 0) (not (findfile csvpath)))
+              (if (or (not (numberp exitcode)) (/= exitcode 0) (not (findfile csvpath))
+                      (and htmlpath (not (findfile htmlpath))))
                 (progn
-                  (princ (strcat "\nGo-движок завершился с ошибкой (код " (vl-princ-to-string exitcode) "). Входной файл оставлен: " requestpath))
+                  (princ (strcat "\nВычислительный модуль завершился с ошибкой (код " (vl-princ-to-string exitcode) "). Входной файл оставлен: " requestpath))
                   (princ "\nПроверьте, что трассы независимы, единицы заданы верно, а ограничения совместимы.")
                 )
                 (progn
@@ -404,6 +432,10 @@
                     )
                   )
                   (close stream)
+                  (if (and htmlpath (findfile htmlpath))
+                    (princ (strcat "\nПредварительный комплект HTML сохранён: " htmlpath
+                                   " — откройте файл в браузере и проверьте все замечания."))
+                  )
                   (if meta
                     (progn
                       (setq alltotal (atof (nth 3 meta)) maxseen (atof (nth 5 meta)))
@@ -428,7 +460,7 @@
                               (setq skipped (1+ skipped))
                             )
                           )
-                          (princ (strcat "\nGo-движок: вариант " (cadr meta) "; добавлено точек: " (itoa drawn)
+                          (princ (strcat "\nРасчётный вариант «" strategyname "»: добавлено точек: " (itoa drawn)
                                          "; макс. зона: " (rtos maxseen 2 2) " м; длина: " (rtos alltotal 2 2) " м."))
                           (princ (strcat "\nСлои вариантов: SODK2024-OPT-ECONOMY / BALANCED / PRECISION / ACCESS. Сохраните копию DWG и проверьте решения проектировщиком."))
                           (if (> skipped 0) (princ (strcat "\nНе найдено исходных объектов по handle: " (itoa skipped) ".")))
@@ -436,7 +468,7 @@
                             (princ "\nПредупреждение: привязанные точки не дали допустимого решения; часть вариантов рассчитана без подавления сетки в радиусе привязки.")
                           )
                         )
-                        (princ (strcat "\nВыбранный вариант невыполним: " (nth 14 meta) ". Геометрия не добавлена."))
+                        (princ "\nДля выбранного варианта нет допустимого плана. Геометрия не добавлена; проверьте предельную зону, минимальный интервал и шаг поиска.")
                       )
                     )
                     (princ "\nВ CSV нет строки результата для выбранного варианта.")
@@ -456,6 +488,6 @@
   (princ)
 )
 
-(princ (strcat "\nSODK Pilot " *sodk-version* " загружен. Команды: SODKGEN, SODKOPT, SODKABOUT, SODKUPDATE."))
+(princ (strcat "\nПилот СОДК " *sodk-version* " загружен. Команды: SODKGEN, SODKOPT, SODKABOUT, SODKUPDATE."))
 (sodk:startup-update-check)
 (princ)

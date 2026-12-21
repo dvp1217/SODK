@@ -12,56 +12,56 @@ var safeHandle = regexp.MustCompile(`^[A-Fa-f0-9]{1,16}$`)
 
 func ValidateRequest(req Request) error {
 	if req.SchemaVersion != 1 {
-		return fmt.Errorf("schemaVersion must be 1")
+		return fmt.Errorf("поле schemaVersion должно быть равно 1")
 	}
 	if !positiveFinite(req.MaxZoneM) {
-		return fmt.Errorf("maxZoneM must be a finite number greater than zero")
+		return fmt.Errorf("maxZoneM должно быть конечным числом больше нуля")
 	}
 	if !finite(req.MinGapM) || req.MinGapM < 0 {
-		return fmt.Errorf("minGapM must be a finite number greater than or equal to zero")
+		return fmt.Errorf("minGapM должно быть конечным числом не меньше нуля")
 	}
 	if !positiveFinite(req.StepM) {
-		return fmt.Errorf("stepM must be a finite number greater than zero")
+		return fmt.Errorf("stepM должно быть конечным числом больше нуля")
 	}
 	if !finite(req.SnapRadiusM) || req.SnapRadiusM < 0 {
-		return fmt.Errorf("snapRadiusM must be a finite number greater than or equal to zero")
+		return fmt.Errorf("snapRadiusM должно быть конечным числом не меньше нуля")
 	}
 	if len(req.Runs) == 0 {
-		return fmt.Errorf("at least one independent route is required")
+		return fmt.Errorf("необходимо задать хотя бы одну независимую трассу")
 	}
 	if len(req.Runs) > 1000 {
-		return fmt.Errorf("at most 1000 routes can be processed in one request")
+		return fmt.Errorf("в одном запросе допускается не более 1000 трасс")
 	}
 	ids, handles := map[string]bool{}, map[string]bool{}
 	for i, run := range req.Runs {
 		if !safeID.MatchString(run.ID) {
-			return fmt.Errorf("runs[%d].id must use 1-32 ASCII letters, digits, underscore or hyphen and start with a letter", i)
+			return fmt.Errorf("runs[%d].id: используйте 1–32 латинских букв, цифр, дефисов или подчёркиваний; первый символ — буква", i)
 		}
 		if !safeHandle.MatchString(run.Handle) {
-			return fmt.Errorf("runs[%d].handle must be a hexadecimal AutoCAD entity handle", i)
+			return fmt.Errorf("runs[%d].handle должен быть шестнадцатеричным handle-идентификатором объекта AutoCAD", i)
 		}
 		if ids[run.ID] {
-			return fmt.Errorf("duplicate route id %q", run.ID)
+			return fmt.Errorf("код трассы %q повторяется", run.ID)
 		}
 		if handles[strings.ToUpper(run.Handle)] {
-			return fmt.Errorf("duplicate AutoCAD handle %q", run.Handle)
+			return fmt.Errorf("handle-идентификатор AutoCAD %q повторяется", run.Handle)
 		}
 		ids[run.ID], handles[strings.ToUpper(run.Handle)] = true, true
 		if !positiveFinite(run.LengthM) {
-			return fmt.Errorf("runs[%d].lengthM must be a finite number greater than zero", i)
+			return fmt.Errorf("runs[%d].lengthM должно быть конечным числом больше нуля", i)
 		}
 		if run.LengthM > 100000 {
-			return fmt.Errorf("runs[%d].lengthM exceeds the 100 km pilot limit", i)
+			return fmt.Errorf("runs[%d].lengthM превышает пилотное ограничение 100 км", i)
 		}
 		if len(run.AccessPoints) > 10000 {
-			return fmt.Errorf("runs[%d] has too many access points", i)
+			return fmt.Errorf("runs[%d]: слишком много доступных точек", i)
 		}
 		for j, point := range run.AccessPoints {
 			if !finite(point.StationM) || point.StationM < 0 || point.StationM > run.LengthM {
-				return fmt.Errorf("runs[%d].accessPoints[%d].stationM is outside the route", i, j)
+				return fmt.Errorf("runs[%d].accessPoints[%d].stationM выходит за пределы трассы", i, j)
 			}
 			if point.Kind != "chamber" && point.Kind != "bend" {
-				return fmt.Errorf("runs[%d].accessPoints[%d].kind must be chamber or bend", i, j)
+				return fmt.Errorf("runs[%d].accessPoints[%d].kind должен быть chamber (камера) или bend (угол)", i, j)
 			}
 		}
 	}

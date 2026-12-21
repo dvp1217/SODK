@@ -64,14 +64,14 @@ func Generate(req Request) (Response, error) {
 func optimizeRun(req Request, strategy Strategy, run Run) (RunResult, error) {
 	target := req.MaxZoneM * strategy.TargetRatio
 	if !isFinite(target) || target <= 0 {
-		return RunResult{}, fmt.Errorf("invalid target zone")
+		return RunResult{}, fmt.Errorf("недопустимая целевая длина зоны")
 	}
 	points, err := makeCandidates(req, run, target)
 	if err != nil {
 		return RunResult{}, err
 	}
 	if len(points) < 2 {
-		return RunResult{}, fmt.Errorf("route has no usable candidate positions")
+		return RunResult{}, fmt.Errorf("на трассе нет пригодных позиций для размещения точек")
 	}
 	states := make([]pathState, len(points))
 	states[0] = pathState{valid: true, previous: -1}
@@ -85,7 +85,7 @@ func optimizeRun(req Request, strategy Strategy, run Run) (RunResult, error) {
 			}
 			transitions++
 			if transitions > maxTransitionsRun {
-				return RunResult{}, fmt.Errorf("candidate resolution is too fine for route %s; increase stepM", run.ID)
+				return RunResult{}, fmt.Errorf("слишком мелкий шаг поиска на трассе %s; увеличьте stepM", run.ID)
 			}
 			if !states[i].valid || gap <= epsilon {
 				continue
@@ -123,13 +123,13 @@ func optimizeRun(req Request, strategy Strategy, run Run) (RunResult, error) {
 			}
 			return fallbackResult, fallbackErr
 		}
-		return RunResult{}, fmt.Errorf("no feasible placement with target zone %.3f m, minimum gap %.3f m and step %.3f m", target, req.MinGapM, req.StepM)
+		return RunResult{}, fmt.Errorf("нет допустимого размещения при целевой зоне %.3f м, минимальном интервале %.3f м и шаге %.3f м", target, req.MinGapM, req.StepM)
 	}
 	path := []int{last}
 	for current := last; current != 0; {
 		current = states[current].previous
 		if current < 0 {
-			return RunResult{}, fmt.Errorf("internal optimizer path reconstruction failure")
+			return RunResult{}, fmt.Errorf("внутренняя ошибка восстановления плана оптимизатора")
 		}
 		path = append(path, current)
 	}
@@ -164,14 +164,14 @@ func optimizeRun(req Request, strategy Strategy, run Run) (RunResult, error) {
 		station = to
 	}
 	if result.MaxZoneM > target+0.001 {
-		return RunResult{}, fmt.Errorf("internal validation failed: a zone exceeds the strategy target")
+		return RunResult{}, fmt.Errorf("внутренняя проверка: длина зоны превышает целевое ограничение варианта")
 	}
 	return result, nil
 }
 
 func makeCandidates(req Request, run Run, target float64) ([]candidate, error) {
 	if run.LengthM/req.StepM > maxCandidatesPerRun {
-		return nil, fmt.Errorf("route %s needs more than %d grid points; increase stepM", run.ID, maxCandidatesPerRun)
+		return nil, fmt.Errorf("трассе %s требуется более %d точек сетки; увеличьте stepM", run.ID, maxCandidatesPerRun)
 	}
 	items := []candidate{{position: 0}, {position: run.LengthM}}
 	access := append([]AccessPoint(nil), run.AccessPoints...)
@@ -184,7 +184,7 @@ func makeCandidates(req Request, run Run, target float64) ([]candidate, error) {
 
 	gridCount := int(math.Floor((run.LengthM - epsilon) / req.StepM))
 	if gridCount > maxCandidatesPerRun {
-		return nil, fmt.Errorf("route %s needs too many grid points; increase stepM", run.ID)
+		return nil, fmt.Errorf("на трассе %s слишком много точек сетки; увеличьте stepM", run.ID)
 	}
 	for i := 1; i <= gridCount; i++ {
 		position := float64(i) * req.StepM
@@ -210,14 +210,14 @@ func makeCandidates(req Request, run Run, target float64) ([]candidate, error) {
 	// discretized solution available whenever the user constraints permit one.
 	zonesNeeded := run.LengthM / target
 	if !isFinite(zonesNeeded) || zonesNeeded > maxCandidatesPerRun {
-		return nil, fmt.Errorf("route %s needs too many zones for this strategy; increase maxZoneM", run.ID)
+		return nil, fmt.Errorf("для трассы %s требуется слишком много зон; увеличьте maxZoneM", run.ID)
 	}
 	zoneCount := int(math.Ceil(zonesNeeded - epsilon))
 	if zoneCount < 1 {
 		zoneCount = 1
 	}
 	if zoneCount > maxCandidatesPerRun {
-		return nil, fmt.Errorf("route %s needs too many zones for this strategy; increase maxZoneM", run.ID)
+		return nil, fmt.Errorf("для трассы %s требуется слишком много зон; увеличьте maxZoneM", run.ID)
 	}
 	for i := 1; i < zoneCount; i++ {
 		position := run.LengthM * float64(i) / float64(zoneCount)
@@ -238,7 +238,7 @@ func makeCandidates(req Request, run Run, target float64) ([]candidate, error) {
 		items = append(items, candidate{position: position})
 	}
 	if len(items) > 2*maxCandidatesPerRun+len(access)+2 {
-		return nil, fmt.Errorf("route %s has too many candidate positions; increase stepM", run.ID)
+		return nil, fmt.Errorf("на трассе %s слишком много кандидатов; увеличьте stepM", run.ID)
 	}
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].position != items[j].position {
@@ -258,7 +258,7 @@ func makeCandidates(req Request, run Run, target float64) ([]candidate, error) {
 		}
 	}
 	if len(merged) > maxCandidatesPerRun {
-		return nil, fmt.Errorf("route %s has too many candidate positions; increase stepM", run.ID)
+		return nil, fmt.Errorf("на трассе %s слишком много кандидатов; увеличьте stepM", run.ID)
 	}
 	return merged, nil
 }

@@ -1,33 +1,36 @@
-# SODK optimizer smoke-test project
+# Тестовый проект оптимизатора СОДК
 
-This is a small, fictional test project for exercising the Go engine and its JSON/CSV contract. It is not an engineering design, a normative example, or a substitute for AutoCAD validation. The data fixture contains three independent route records: a 600 m route with two manually identified chambers, a 420 m route with one manually identified bend, and a 100 m route without access points. `drawing/SODK-Optimizer-TestProject.dxf` is a matching, ASCII DXF drawing that can be opened in AutoCAD 2024; its three route lines are exactly 600 m, 420 m, and 100 m in metre drawing units. Access markers and labels are on separate test layers. This project does not contain a DWG or any customer drawing.
+Небольшой вымышленный проект для проверки Go-движка и форматов JSON/CSV/HTML. Это не рабочая документация, не нормативный образец и не замена проверке в AutoCAD. В наборе три независимые трассы: 600 м с двумя вручную отмеченными камерами, 420 м с вручную отмеченным углом и 100 м без доступных точек. `drawing/SODK-Optimizer-TestProject.dxf` — соответствующий ASCII DXF для AutoCAD 2024; все три линии имеют длины 600, 420 и 100 единиц чертежа. Маркеры доступа и подписи находятся на отдельных тестовых слоях. В проекте нет заказческих DWG.
 
-## Run the test project
+## Запуск
 
-With Go 1.23+ installed, from this directory:
+Нужен Go 1.23 или новее. Из этого каталога выполните:
 
 ```powershell
 .\run-demo.ps1
 ```
 
-To validate a prebuilt Windows engine instead of using `go run`:
+Для проверки собранного исполняемого файла Windows:
 
 ```powershell
-.\run-demo.ps1 -EnginePath "C:\path\to\sodk-engine.exe"
+.\run-demo.ps1 -EnginePath "C:\путь\к\sodk-engine.exe"
 ```
 
-The script writes JSON and CSV into a temporary folder and verifies them. The same fixture is exercised by `go test ./...`. On a release build, CI runs it against the bundled Windows executable as well. Expected aggregate outcomes are recorded in `fixtures/expected-summary.json`; the verifier checks all four strategies, feasibility, point and zone counts, maximum zone length, and CSV column consistency. `fixtures/infeasible-request.json` is a negative fixture: the maximum-zone and minimum spacing constraints conflict, so all variants must report infeasible and return no point placements; this negative case is covered by `go test ./...`.
+Скрипт создаёт JSON, русскоязычную CSV-ведомость и печатный черновой комплект HTML во временном каталоге, затем проверяет четыре стратегии, три трассы, сводные показатели и обязательные разделы отчёта. Откройте HTML в браузере и при необходимости распечатайте в PDF. Поля в `fixtures/project-data.template.json` намеренно пустые: это шаблон исходных проектных данных, не фиктивный образец проектных решений. Заполните его только подтверждёнными сведениями; назначение ключей и правила заполнения описаны в [`PROJECT_DATA.md`](PROJECT_DATA.md).
 
-## AutoCAD 2024 smoke checklist
+Ожидаемые результаты оптимизатора записаны в `fixtures/expected-summary.json`. `fixtures/infeasible-request.json` — отрицательный пример: ограничения максимальной зоны и минимального интервала несовместимы, поэтому все варианты должны сообщить об отсутствии решения и не возвращать расстановку точек. Наборы выполняются командой `go test ./...`; в релизном CI они также проверяются на собранном Windows-файле.
 
-This is a manual runtime check; it was not run in the development environment. It requires AutoCAD 2024 x64 and the published V1.0.5 installer, which includes the Go executable and `SODKOPT`.
+## Ручная проверка AutoCAD 2024
 
-1. Open `drawing/SODK-Optimizer-TestProject.dxf` in AutoCAD 2024 and save a disposable copy as DWG.
-2. Run `SODKOPT` and select just the 600 m route line. Enter metres-per-drawing-unit `1`, max zone `250`, minimum gap `30`, step `1`, snap radius `5`, strategy `Balanced`; mark the two chamber centers at stations 200 m and 400 m. Expected: two markers on `SODK2024-OPT-BALANCED`, no route-line edits.
-3. Run `SODKOPT` for just the 420 m route. Use the same parameters and strategy `Access`; mark the bend at station 210 m. Expected: one marker at the bend on `SODK2024-OPT-ACCESS`.
-4. Run `SODKOPT` for just the 100 m route, use strategy `Economy`, and press Enter at the access-point prompt. Expected: zero added markers and a feasible summary.
-5. Undo each test run or discard the disposable DWG. Confirm the original route lines and the three access circles have not moved or changed.
+Это ручная проверка; в среде разработки AutoCAD не запускался. Нужен AutoCAD 2024 x64 и установленный SODK с расчётным модулем.
 
-## What it does not test
+1. Откройте `drawing/SODK-Optimizer-TestProject.dxf` в AutoCAD 2024 и сохраните отдельную временную копию в DWG.
+2. Запустите `SODKOPT`, выберите только линию длиной 600 м. Укажите метров на единицу `1`, максимальную зону `250`, минимальный интервал `30`, шаг `1`, радиус привязки `5`, вариант `2` (сбалансированный). Отметьте камеры на станциях 200 и 400 м. Ожидается две точки на слое `SODK2024-OPT-BALANCED`; линия трассы не меняется.
+3. Запустите команду для линии 420 м с теми же параметрами, выберите вариант `4` (доступные места) и укажите угол на станции 210 м. Ожидается одна точка на слое `SODK2024-OPT-ACCESS`.
+4. Для линии 100 м выберите вариант `1` (экономичный) и завершите ввод доступных мест клавишей Enter. Ожидается выполнимый результат без добавленных точек.
+5. Для проверки HTML выберите `1 — Да`, укажите путь выходного файла, а затем можно выбрать пустой шаблон исходных данных: тогда отчёт должен перечислить недостающие поля. Отмените выбор исходного JSON, если хотите оставить все поля незаданными.
+6. Отмените действия или удалите временную копию DWG. Убедитесь, что исходные линии и три тестовых круга не переместились и не изменились.
 
-The Go fixtures test the placement engine; they do not test AutoLISP/COM behavior or AutoCAD itself. The DXF checklist is a manual smoke procedure and remains unexecuted here. It does not validate engineering norms, route-network topology, electrical wiring, or project documentation. Do not use production/customer drawings for this check.
+## Что не проверяет этот проект
+
+Наборы Go проверяют вычисления и обмен данными, но не AutoLISP/COM и не сам AutoCAD. DXF-процедура — ручной план проверки, фактически она здесь не запускалась. Тестовый проект не подтверждает соответствие нормам, сетевую топологию, электрические решения, кабельные длины или монтажные узлы. Не используйте для теста производственные чертежи.

@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$EnginePath = "",
     [string]$OutputDirectory = ""
 )
@@ -15,20 +15,22 @@ if (-not $OutputDirectory) {
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $jsonPath = Join-Path $OutputDirectory 'result.json'
 $csvPath = Join-Path $OutputDirectory 'schedule.csv'
+$htmlPath = Join-Path $OutputDirectory 'draft-dossier.html'
+$projectDataPath = Join-Path $projectDir 'fixtures\project-data.template.json'
 
 if ($EnginePath) {
-    if (-not (Test-Path $EnginePath)) { throw "Engine not found: $EnginePath" }
-    & $EnginePath -in $requestPath -out $jsonPath -csv $csvPath
+    if (-not (Test-Path $EnginePath)) { throw "Не найден исполняемый файл: $EnginePath" }
+    & $EnginePath -in $requestPath -out $jsonPath -csv $csvPath -html $htmlPath -project $projectDataPath
 } else {
     Push-Location $engineDir
     try {
-        go run ./cmd/sodk-engine -in $requestPath -out $jsonPath -csv $csvPath
+        go run ./cmd/sodk-engine -in $requestPath -out $jsonPath -csv $csvPath -html $htmlPath -project $projectDataPath
     } finally {
         Pop-Location
     }
 }
-if ($LASTEXITCODE -ne 0) { throw "SODK engine failed with exit code $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "Ошибка расчётного модуля, код завершения $LASTEXITCODE" }
 
-python $verifierPath $jsonPath $csvPath
-if ($LASTEXITCODE -ne 0) { throw "Sample-project verification failed with exit code $LASTEXITCODE" }
-Write-Host "Test outputs: $OutputDirectory"
+python $verifierPath $jsonPath $csvPath $htmlPath
+if ($LASTEXITCODE -ne 0) { throw "Проверка тестового проекта завершилась ошибкой, код $LASTEXITCODE" }
+Write-Host "Файлы результатов: $OutputDirectory"

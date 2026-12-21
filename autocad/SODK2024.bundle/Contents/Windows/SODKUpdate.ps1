@@ -30,7 +30,7 @@ try {
     Set-ItemProperty -Path $cachePath -Name $cacheName -Value ([DateTime]::UtcNow.ToString('o'))
 
     $versionFile = Join-Path $PSScriptRoot 'SODK.version'
-    $installedText = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { '1.0.5' }
+    $installedText = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { '1.0.6' }
     $installed = [version]($installedText.TrimStart('v', 'V'))
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $headers = @{ 'User-Agent' = 'SODK-AutoCAD2024-Updater/1.0'; 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
@@ -39,7 +39,7 @@ try {
     $tag = [string]$release.tag_name
     $latest = [version]($tag.TrimStart('v', 'V'))
     if ($latest -le $installed) {
-        if ($Force) { Show-Notice "Установлена актуальная версия SODK Pilot $installed." 'SODK Pilot' | Out-Null }
+        if ($Force) { Show-Notice "Установлена актуальная версия Пилот СОДК $installed." 'Пилот СОДК' | Out-Null }
         exit 0
     }
 
@@ -47,13 +47,13 @@ try {
     $assets = @{}
     foreach ($asset in $release.assets) { $assets[[string]$asset.name] = [string]$asset.browser_download_url }
     if (-not $assets.ContainsKey($installerName) -or -not $assets.ContainsKey('SHA256SUMS.txt')) {
-        throw "В GitHub Release $tag не найден установщик или SHA256SUMS.txt."
+        throw "В релизе GitHub $tag не найден установщик или SHA256SUMS.txt."
     }
     foreach ($name in @($installerName, 'SHA256SUMS.txt')) {
         $uri = [Uri]$assets[$name]
         if ($uri.Scheme -ne 'https' -or $uri.Host -ne 'github.com') { throw 'Ссылка на релиз не принадлежит github.com.' }
     }
-    $answer = Show-Notice "Доступно обновление SODK Pilot $tag (установлена $installed). Установить его сейчас? После обновления перезапустите AutoCAD." 'Обновление SODK Pilot' ([System.Windows.Forms.MessageBoxButtons]::YesNo)
+    $answer = Show-Notice "Доступно обновление Пилот СОДК $tag (установлена $installed). Установить его сейчас? После обновления перезапустите AutoCAD." 'Обновление Пилот СОДК' ([System.Windows.Forms.MessageBoxButtons]::YesNo)
     if ($answer -ne [System.Windows.Forms.DialogResult]::Yes) { exit 0 }
 
     $tempDir = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
@@ -70,11 +70,11 @@ try {
 
     $process = Start-Process -FilePath $installerPath -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "Установщик завершился с кодом $($process.ExitCode)." }
-    Show-Notice "Обновление до $tag установлено. Закройте и повторно откройте AutoCAD 2024, чтобы загрузить новую версию модуля." 'SODK Pilot' | Out-Null
+    Show-Notice "Обновление до $tag установлено. Закройте и повторно откройте AutoCAD 2024, чтобы загрузить новую версию модуля." 'Пилот СОДК' | Out-Null
 }
 catch {
     if ($Force) {
-        try { Show-Notice ("Не удалось обновить SODK Pilot: " + $_.Exception.Message + "`n`nРелизы: " + $releaseUrl) 'SODK Pilot' | Out-Null } catch { }
+        try { Show-Notice ("Не удалось обновить Пилот СОДК: " + $_.Exception.Message + "`n`nРелизы: " + $releaseUrl) 'Пилот СОДК' | Out-Null } catch { }
     }
 }
 finally {

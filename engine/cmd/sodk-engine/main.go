@@ -12,81 +12,147 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dvp1217/SODK/engine/internal/docpack"
 	"github.com/dvp1217/SODK/engine/internal/optimizer"
 )
 
 func main() {
-	inputPath := flag.String("in", "", "input request JSON")
-	jsonPath := flag.String("out", "", "output result JSON")
-	csvPath := flag.String("csv", "", "output schedule CSV (semicolon-delimited)")
-	strategyID := flag.String("strategy", "all", "economy, balanced, precision, access, or all")
-	showVersion := flag.Bool("version", false, "print engine version")
+	inputPath := flag.String("in", "", "файл трасс и параметров оптимизации JSON")
+	jsonPath := flag.String("out", "", "файл результата оптимизации JSON")
+	csvPath := flag.String("csv", "", "файл ведомости CSV с разделителем-точкой с запятой")
+	htmlPath := flag.String("html", "", "файл печатного чернового комплекта HTML")
+	projectPath := flag.String("project", "", "файл исходных проектных данных JSON для комплекта")
+	strategyArg := flag.String("strategy", "все", "вариант: все, экономичный, сбалансированный, короткие зоны или доступные места")
+	showVersion := flag.Bool("version", false, "показать версию программы")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "Использование: sodk-engine -in трассы.json [-out результат.json] [-csv ведомость.csv] [-html комплект.html [-project проект.json]] [-strategy все|экономичный|сбалансированный|короткие зоны|доступные места]")
+		fmt.Fprintln(flag.CommandLine.Output(), "Параметры:")
+		flag.PrintDefaults()
+	}
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("SODK Go Engine 1.0.5")
+		fmt.Println("Движок СОДК 1.0.6")
 		return
 	}
-	if *inputPath == "" || (*jsonPath == "" && *csvPath == "") {
-		fail("usage: sodk-engine -in request.json -out result.json [-csv schedule.csv] [-strategy balanced]")
+	if *inputPath == "" || (*jsonPath == "" && *csvPath == "" && *htmlPath == "") {
+		fail("Пример: sodk-engine -in трассы.json [-out результат.json] [-csv ведомость.csv] [-html комплект.html] [-project проект.json] [-strategy сбалансированный]. Укажите хотя бы один файл результата.")
+	}
+	strategyID, ok := normalizeStrategy(*strategyArg)
+	if !ok {
+		fail("Неизвестный вариант. Допустимо: все, экономичный, сбалансированный, короткие зоны, доступные места.")
+	}
+	if *projectPath != "" && *htmlPath == "" {
+		fail("Файл -project используется только вместе с -html.")
 	}
 
 	requestFile, err := os.Open(*inputPath)
 	if err != nil {
-		fail("open input: " + err.Error())
+		fail("Не удалось открыть файл трасс: " + err.Error())
 	}
 	defer requestFile.Close()
 	decoder := json.NewDecoder(io.LimitReader(requestFile, 16<<20))
 	decoder.DisallowUnknownFields()
 	var req optimizer.Request
 	if err := decoder.Decode(&req); err != nil {
-		fail("decode input JSON: " + err.Error())
+		fail("Ошибка чтения файла трасс JSON: " + localizedJSONError(err).Error())
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		fail("input must contain exactly one JSON document")
+		fail("Файл трасс должен содержать ровно один документ JSON.")
 	}
 
 	response, err := optimizer.Generate(req)
 	if err != nil {
-		fail("invalid input: " + err.Error())
+		fail("Некорректные параметры трасс: " + err.Error())
 	}
-	if !validStrategy(*strategyID) {
-		fail("unknown strategy; use economy, balanced, precision, access, or all")
+	var project docpack.ProjectData
+	if *projectPath != "" {
+		project, err = readProjectData(*projectPath)
+		if err != nil {
+			fail("Ошибка исходных проектных данных: " + err.Error())
+		}
 	}
 
 	if *jsonPath != "" {
 		if err := writeJSON(*jsonPath, response); err != nil {
-			fail("write result JSON: " + err.Error())
+			fail("Не удалось записать результат JSON: " + err.Error())
 		}
 	}
 	if *csvPath != "" {
-		if err := writeCSV(*csvPath, response, *strategyID); err != nil {
-			fail("write result CSV: " + err.Error())
+		if err := writeCSV(*csvPath, response, strategyID); err != nil {
+			fail("Не удалось записать ведомость CSV: " + err.Error())
+		}
+	}
+	if *htmlPath != "" {
+		if err := writeHTML(*htmlPath, req, response, strategyID, project); err != nil {
+			fail("Не удалось сформировать HTML-комплект: " + err.Error())
 		}
 	}
 	for _, variant := range response.Variants {
-		if *strategyID != "all" && variant.Strategy.ID != *strategyID {
+		if strategyID != "all" && variant.Strategy.ID != strategyID {
 			continue
 		}
-		status := "OK"
+		status := "ВЫПОЛНИМО"
 		if !variant.Feasible {
-			status = "INFEASIBLE"
+			status = "НЕТ РЕШЕНИЯ"
 		}
-		fmt.Printf("%s %s: terminals=%d max-zone=%.3fm total=%.3fm\n", status, variant.Strategy.ID, variant.IntermediateCount, variant.MaxZoneM, variant.TotalLengthM)
+		fmt.Printf("%s · %s: промежуточных точек=%d, наибольшая зона=%.3f м, длина трасс=%.3f м\n", status, variant.Strategy.Name, variant.IntermediateCount, variant.MaxZoneM, variant.TotalLengthM)
 	}
 }
 
-func validStrategy(id string) bool {
-	if id == "all" {
-		return true
+func normalizeStrategy(value string) (string, bool) {
+	value = strings.ToLower(strings.TrimSpace(value))
+	aliases := map[string]string{
+		"все": "all", "экономичный": "economy", "сбалансированный": "balanced",
+		"короткие зоны": "precision", "доступные места": "access",
+		"all": "all", "economy": "economy", "balanced": "balanced",
+		"precision": "precision", "access": "access",
 	}
-	for _, s := range optimizer.Strategies {
-		if s.ID == id {
-			return true
+	id, ok := aliases[value]
+	if !ok {
+		return "", false
+	}
+	if id == "all" {
+		return id, true
+	}
+	for _, strategy := range optimizer.Strategies {
+		if strategy.ID == id {
+			return id, true
 		}
 	}
-	return false
+	return "", false
+}
+
+func localizedJSONError(err error) error {
+	message := err.Error()
+	const unknownFieldPrefix = "json: unknown field "
+	if strings.HasPrefix(message, unknownFieldPrefix) {
+		return fmt.Errorf("неизвестное поле JSON: %s", strings.TrimPrefix(message, unknownFieldPrefix))
+	}
+	return err
+}
+
+func readProjectData(path string) (docpack.ProjectData, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return docpack.ProjectData{}, err
+	}
+	defer file.Close()
+	decoder := json.NewDecoder(io.LimitReader(file, 4<<20))
+	decoder.DisallowUnknownFields()
+	var data docpack.ProjectData
+	if err := decoder.Decode(&data); err != nil {
+		return docpack.ProjectData{}, localizedJSONError(err)
+	}
+	if data.SchemaVersion != 1 {
+		return docpack.ProjectData{}, fmt.Errorf("поле schemaVersion должно быть равно 1")
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return docpack.ProjectData{}, fmt.Errorf("файл должен содержать ровно один документ JSON")
+	}
+	return data, nil
 }
 
 func writeJSON(path string, response optimizer.Response) error {
@@ -97,11 +163,19 @@ func writeJSON(path string, response optimizer.Response) error {
 	return atomicWrite(path, append(data, '\n'))
 }
 
+func writeHTML(path string, request optimizer.Request, response optimizer.Response, strategyID string, project docpack.ProjectData) error {
+	data, err := docpack.GenerateHTML(request, response, strategyID, project)
+	if err != nil {
+		return err
+	}
+	return atomicWrite(path, data)
+}
+
 func writeCSV(path string, response optimizer.Response, strategyID string) error {
 	var b strings.Builder
 	w := csv.NewWriter(&b)
 	w.Comma = ';'
-	if err := w.Write([]string{"TYPE", "VARIANT", "TARGET_ZONE_M", "TOTAL_LENGTH_M", "COUNT", "MAX_ZONE_M", "FIELD_POINTS", "FEASIBLE", "RUN_ID", "HANDLE", "LABEL", "STATION_M", "PREVIOUS_ZONE_M", "ACCESS", "MESSAGE", "ZONE_TO_M", "ZONE_LENGTH_M", "SNAP_FALLBACK"}); err != nil {
+	if err := w.Write([]string{"ТИП_ЗАПИСИ", "ВАРИАНТ_ID", "ЦЕЛЕВАЯ_ЗОНА_М", "ОБЩАЯ_ДЛИНА_М", "КОЛИЧЕСТВО", "МАКС_ЗОНА_М", "ПОЛЕВЫЕ_ТОЧКИ", "ВЫПОЛНИМО", "КОД_ТРАССЫ", "HANDLE_DWG", "МАРКА_ТОЧКИ", "ПИКЕТАЖ_М", "ПРЕДЫДУЩАЯ_ЗОНА_М", "ТИП_МЕСТА", "СООБЩЕНИЕ", "ДО_М", "ДЛИНА_ЗОНЫ_М", "ПОВТОРНЫЙ_ПОИСК"}); err != nil {
 		return err
 	}
 	for _, v := range response.Variants {
@@ -135,14 +209,15 @@ func writeCSV(path string, response optimizer.Response, strategyID string) error
 	if err := w.Error(); err != nil {
 		return err
 	}
-	return atomicWrite(path, []byte(b.String()))
+	data := append([]byte{0xEF, 0xBB, 0xBF}, []byte(b.String())...)
+	return atomicWrite(path, data)
 }
 
 func f(n float64) string { return strconv.FormatFloat(n, 'f', 3, 64) }
 
 func atomicWrite(path string, data []byte) error {
 	if strings.TrimSpace(path) == "" {
-		return fmt.Errorf("empty output path")
+		return fmt.Errorf("не задан путь выходного файла")
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -169,6 +244,6 @@ func atomicWrite(path string, data []byte) error {
 }
 
 func fail(message string) {
-	fmt.Fprintln(os.Stderr, "SODK Engine:", message)
+	fmt.Fprintln(os.Stderr, "Движок СОДК:", message)
 	os.Exit(2)
 }

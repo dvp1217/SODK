@@ -63,7 +63,7 @@ jobs:
           $engine = Join-Path $engineDir 'sodk-engine.exe'
           $versionOutput = (& $engine -version | Out-String).Trim()
           Write-Host "Engine reports: $versionOutput"
-          if ($LASTEXITCODE -ne 0 -or $versionOutput -ne 'SODK Go Engine 1.0.5') { throw "Go engine smoke test failed: $versionOutput" }
+          if ($LASTEXITCODE -ne 0 -or $versionOutput -ne 'Движок СОДК 1.0.6') { throw "Go engine smoke test failed: $versionOutput" }
 
       - name: Run the sample project against the bundled engine
         shell: pwsh
@@ -83,7 +83,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          if ($tag -notmatch '^V(\d+\.\d+\.\d+)$') { throw "Expected a semantic version tag such as V1.0.5; got $tag" }
+          if ($tag -notmatch '^V(\d+\.\d+\.\d+)$') { throw "Expected a semantic version tag such as V1.0.6; got $tag" }
           $version = $Matches[1]
           [xml]$package = Get-Content 'autocad\SODK2024.bundle\PackageContents.xml' -Raw
           if ($package.ApplicationPackage.AppVersion -ne $version) { throw "Package version $($package.ApplicationPackage.AppVersion) does not match tag $tag" }
@@ -130,12 +130,12 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           @"
-          SODK Pilot $tag для AutoCAD 2024 (Windows x64).
+          Пилот СОДК $tag для AutoCAD 2024 (Windows x64).
 
-          В комплект включён автономный Go-движок размещения контрольных точек. Команда SODKOPT вычисляет предварительные варианты для выбранных независимых линейных прогонов и добавляет выбранный вариант отдельными слоями в текущий DWG.
+          В комплект включён автономный расчётный модуль размещения контрольных точек. Команда SODKOPT рассчитывает варианты для выбранных независимых трасс и добавляет выбранный вариант на отдельный слой DWG. По запросу команда создаёт печатный HTML-комплект. Входные проектные сведения вводятся в JSON по шаблону, входящему в bundle.
 
-          Перед запуском сохраните копию DWG. Единицы чертежа, предельную длину зоны, минимальный интервал, шаг поиска и радиус привязки задаёт пользователь. Камеры и углы нужно отметить вручную. Ветвления, кольцевые схемы, распознавание оборудования, электрические соединения и нормативная проверка автоматически не выполняются.
+          Перед запуском сохраните копию DWG. Единицы чертежа, предельную длину зоны, минимальный интервал, шаг поиска и радиус привязки задаёт пользователь. Камеры и углы отмечаются вручную. Программа не извлекает сетевую топологию из DWG и не подменяет утверждённые проектные решения.
 
-          Результаты — проектный черновик, не подтверждение соответствия нормам. Все параметры и размещение должны быть проверены ответственным проектировщиком. Автообновление доступно через SODKUPDATE и штатную проверку GitHub Release.
+          Результаты — проектный черновик, не подтверждение соответствия нормам. Сведения, соединения, оборудование, кабельные длины, монтажные позиции и критерии ПНР должны быть подтверждены ответственным проектировщиком. Интерфейс и установщик локализованы на русский язык. Автообновление выполняется через SODKUPDATE.
           "@ | Set-Content -Path 'dist\release-notes.md' -Encoding utf8
-          gh release create $tag "dist\SODK2024-Setup-$tag.exe" dist\SHA256SUMS.txt --title "SODK Pilot $tag for AutoCAD 2024" --notes-file dist\release-notes.md
+          gh release create $tag "dist\SODK2024-Setup-$tag.exe" dist\SHA256SUMS.txt --title "Пилот СОДК $tag для AutoCAD 2024" --notes-file dist\release-notes.md
