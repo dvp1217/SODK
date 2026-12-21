@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$EnginePath = "",
     [string]$OutputDirectory = ""
 )
@@ -20,17 +20,30 @@ $projectDataPath = Join-Path $projectDir 'fixtures\project-data.template.json'
 
 if ($EnginePath) {
     if (-not (Test-Path $EnginePath)) { throw "Не найден исполняемый файл: $EnginePath" }
-    & $EnginePath -in $requestPath -out $jsonPath -csv $csvPath -html $htmlPath -project $projectDataPath
+    $engineOutput = @(& $EnginePath -in $requestPath -out $jsonPath -csv $csvPath -html $htmlPath -project $projectDataPath 2>&1)
+    $engineExitCode = $LASTEXITCODE
 } else {
     Push-Location $engineDir
     try {
-        go run ./cmd/sodk-engine -in $requestPath -out $jsonPath -csv $csvPath -html $htmlPath -project $projectDataPath
+        $engineOutput = @(go run ./cmd/sodk-engine -in $requestPath -out $jsonPath -csv $csvPath -html $htmlPath -project $projectDataPath 2>&1)
+        $engineExitCode = $LASTEXITCODE
     } finally {
         Pop-Location
     }
 }
-if ($LASTEXITCODE -ne 0) { throw "Ошибка расчётного модуля, код завершения $LASTEXITCODE" }
+$engineOutput | ForEach-Object { Write-Host $_ }
+if ($engineExitCode -ne 0) {
+    $detail = ($engineOutput -join " | ") -replace '[\\r\\n]+', ' '
+    Write-Host "::error title=Ошибка расчётного модуля::$detail"
+    throw "Ошибка расчётного модуля, код завершения $engineExitCode"
+}
 
-python $verifierPath $jsonPath $csvPath $htmlPath
-if ($LASTEXITCODE -ne 0) { throw "Проверка тестового проекта завершилась ошибкой, код $LASTEXITCODE" }
+$verificationOutput = @(python $verifierPath $jsonPath $csvPath $htmlPath 2>&1)
+$verificationExitCode = $LASTEXITCODE
+$verificationOutput | ForEach-Object { Write-Host $_ }
+if ($verificationExitCode -ne 0) {
+    $detail = ($verificationOutput -join " | ") -replace '[\\r\\n]+', ' '
+    Write-Host "::error title=Проверка тестового проекта::$detail"
+    throw "Проверка тестового проекта завершилась ошибкой, код $verificationExitCode"
+}
 Write-Host "Файлы результатов: $OutputDirectory"
