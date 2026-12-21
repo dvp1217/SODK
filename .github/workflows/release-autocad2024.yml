@@ -33,16 +33,26 @@ jobs:
       - name: Build bundled Windows x64 engine
         shell: pwsh
         run: |
-          $env:GOOS = 'windows'
-          $env:GOARCH = 'amd64'
-          $env:CGO_ENABLED = '0'
-          $engineDir = (Resolve-Path 'autocad/SODK2024.bundle/Contents/Windows').Path
-          $engine = Join-Path $engineDir 'sodk-engine.exe'
-          Write-Host "Building Go engine to $engine"
-          go build -trimpath -ldflags '-s -w' -o $engine ./engine/cmd/sodk-engine
-          if ($LASTEXITCODE -ne 0) { throw "Go engine build failed: $LASTEXITCODE" }
-          if (-not (Test-Path $engine)) { throw 'Go engine was not created.' }
-          Write-Host "Built Go engine ($((Get-Item $engine).Length) bytes)"
+          try {
+            $env:GOOS = 'windows'
+            $env:GOARCH = 'amd64'
+            $env:CGO_ENABLED = '0'
+            $relativeDir = 'autocad/SODK2024.bundle/Contents/Windows'
+            if (-not (Test-Path $relativeDir)) { throw "Engine destination directory missing from $PWD: $relativeDir" }
+            $engineDir = (Resolve-Path $relativeDir).Path
+            $engine = Join-Path $engineDir 'sodk-engine.exe'
+            Write-Host "Building Go engine to $engine"
+            $buildOutput = & go build -trimpath -ldflags '-s -w' -o $engine ./engine/cmd/sodk-engine 2>&1
+            $buildExitCode = $LASTEXITCODE
+            $buildOutput | ForEach-Object { Write-Host $_ }
+            if ($buildExitCode -ne 0) { throw "go build exit $buildExitCode; $($buildOutput -join ' ')" }
+            if (-not (Test-Path $engine)) { throw "Go engine was not created at $engine" }
+            Write-Host "Built Go engine ($((Get-Item $engine).Length) bytes)"
+          } catch {
+            $message = $_.Exception.Message -replace '[\r\n]+', ' '
+            Write-Host "::error title=Windows engine build failed::$message"
+            exit 1
+          }
 
       - name: Smoke-test Windows Go engine
         shell: pwsh
