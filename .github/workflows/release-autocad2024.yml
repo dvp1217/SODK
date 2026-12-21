@@ -36,18 +36,30 @@ jobs:
           $env:GOOS = 'windows'
           $env:GOARCH = 'amd64'
           $env:CGO_ENABLED = '0'
-          go build -trimpath -ldflags '-s -w' -o 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe' ./engine/cmd/sodk-engine
+          $engineDir = (Resolve-Path 'autocad/SODK2024.bundle/Contents/Windows').Path
+          $engine = Join-Path $engineDir 'sodk-engine.exe'
+          Write-Host "Building Go engine to $engine"
+          go build -trimpath -ldflags '-s -w' -o $engine ./engine/cmd/sodk-engine
           if ($LASTEXITCODE -ne 0) { throw "Go engine build failed: $LASTEXITCODE" }
-          $engine = 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe'
           if (-not (Test-Path $engine)) { throw 'Go engine was not created.' }
-          $versionOutput = & $engine -version
+          Write-Host "Built Go engine ($((Get-Item $engine).Length) bytes)"
+
+      - name: Smoke-test Windows Go engine
+        shell: pwsh
+        run: |
+          $engineDir = (Resolve-Path 'autocad/SODK2024.bundle/Contents/Windows').Path
+          $engine = Join-Path $engineDir 'sodk-engine.exe'
+          $versionOutput = (& $engine -version | Out-String).Trim()
+          Write-Host "Engine reports: $versionOutput"
           if ($LASTEXITCODE -ne 0 -or $versionOutput -ne 'SODK Go Engine 1.0.2') { throw "Go engine smoke test failed: $versionOutput" }
 
       - name: Run the sample project against the bundled engine
         shell: pwsh
         run: |
-          $engine = 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe'
-          & 'engine\testproject\run-demo.ps1' -EnginePath $engine -OutputDirectory (Join-Path $env:RUNNER_TEMP 'sodk-testproject')
+          $engineDir = (Resolve-Path 'autocad/SODK2024.bundle/Contents/Windows').Path
+          $engine = Join-Path $engineDir 'sodk-engine.exe'
+          $testScript = Join-Path $PWD 'engine/testproject/run-demo.ps1'
+          & $testScript -EnginePath $engine -OutputDirectory (Join-Path $env:RUNNER_TEMP 'sodk-testproject')
           if ($LASTEXITCODE -ne 0) { throw "Sample project failed: $LASTEXITCODE" }
 
       - name: Set up Python package tests
