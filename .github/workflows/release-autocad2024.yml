@@ -93,6 +93,8 @@ jobs:
           if ($lisp -notmatch [regex]::Escape("(setq *sodk-version* `"$version`")")) { throw "AutoLISP version does not match tag $tag" }
           $engine = 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe'
           if (-not (Test-Path $engine)) { throw 'The Go engine must be built before packaging.' }
+          $guide = Get-Content 'docs/user-guide.md' -Raw
+          if (-not $guide.Contains('@VERSION@')) { throw 'User guide must include the @VERSION@ release placeholder.' }
 
       - name: Ensure Inno Setup is installed
         shell: pwsh
@@ -129,6 +131,10 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
+          $guideName = "SODK-User-Guide-$tag.md"
+          $guidePath = Join-Path 'dist' $guideName
+          $guideText = (Get-Content 'docs/user-guide.md' -Raw).Replace('@VERSION@', $tag)
+          [System.IO.File]::WriteAllText((Join-Path $PWD $guidePath), $guideText, [System.Text.UTF8Encoding]::new($false))
           @"
           Пилот СОДК $tag для AutoCAD 2024 (Windows x64).
 
@@ -137,5 +143,7 @@ jobs:
           Перед запуском сохраните копию DWG. Единицы чертежа, предельную длину зоны, минимальный интервал, шаг поиска и радиус привязки задаёт пользователь. Камеры и углы отмечаются вручную. Программа не извлекает сетевую топологию из DWG и не подменяет утверждённые проектные решения.
 
           Результаты — проектный черновик, не подтверждение соответствия нормам. Сведения, соединения, оборудование, кабельные длины, монтажные позиции и критерии ПНР должны быть подтверждены ответственным проектировщиком. Интерфейс и установщик локализованы на русский язык. Автообновление выполняется через SODKUPDATE.
+
+          Руководство пользователя $tag: https://github.com/dvp1217/SODK/releases/download/$tag/$guideName
           "@ | Set-Content -Path 'dist\release-notes.md' -Encoding utf8
-          gh release create $tag "dist\SODK2024-Setup-$tag.exe" dist\SHA256SUMS.txt --title "Пилот СОДК $tag для AutoCAD 2024" --notes-file dist\release-notes.md
+          gh release create $tag "dist\SODK2024-Setup-$tag.exe" dist\SHA256SUMS.txt $guidePath --title "Пилот СОДК $tag для AutoCAD 2024" --notes-file dist\release-notes.md
