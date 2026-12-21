@@ -31,18 +31,20 @@ jobs:
         run: go test ./...
 
       - name: Build bundled Windows x64 engine
+        working-directory: engine
         shell: pwsh
         run: |
           try {
             $env:GOOS = 'windows'
             $env:GOARCH = 'amd64'
             $env:CGO_ENABLED = '0'
-            $relativeDir = 'autocad/SODK2024.bundle/Contents/Windows'
+            $repoRoot = (Resolve-Path '..').Path
+            $relativeDir = Join-Path $repoRoot 'autocad/SODK2024.bundle/Contents/Windows'
             if (-not (Test-Path $relativeDir)) { throw "Engine destination directory missing from $($PWD): $relativeDir" }
             $engineDir = (Resolve-Path $relativeDir).Path
             $engine = Join-Path $engineDir 'sodk-engine.exe'
             Write-Host "Building Go engine to $engine"
-            $buildOutput = & go build -trimpath -ldflags '-s -w' -o $engine ./engine/cmd/sodk-engine 2>&1
+            $buildOutput = & go build -trimpath -ldflags '-s -w' -o $engine ./cmd/sodk-engine 2>&1
             $buildExitCode = $LASTEXITCODE
             $buildOutput | ForEach-Object { Write-Host $_ }
             if ($buildExitCode -ne 0) { throw "go build exit $buildExitCode; $($buildOutput -join ' ')" }
