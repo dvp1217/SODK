@@ -4,7 +4,7 @@
 
 ## Версии и установка
 
-Последний опубликованный установщик — [SODK Pilot V1.0.2](https://github.com/dvp1217/SODK/releases/tag/V1.0.2). В нём доступны `SODKGEN`, `SODKOPT`, `SODKABOUT` и `SODKUPDATE`; `SODKOPT` использует локальный Go-движок для предварительного размещения контрольных точек.
+Последний опубликованный установщик — [SODK Pilot V1.0.3](https://github.com/dvp1217/SODK/releases/tag/V1.0.3). В нём доступны `SODKGEN`, `SODKOPT`, `SODKABOUT` и `SODKUPDATE`; `SODKOPT` использует локальный Go-движок для предварительного размещения контрольных точек.
 
 Установщик размещает bundle в пользовательском каталоге:
 
@@ -55,6 +55,6 @@ cd engine
 go test ./...
 ```
 
-Workflow `.github/workflows/release-autocad2024.yml` срабатывает на тегах `VMAJOR.MINOR.PATCH`: запускает Go- и Python-тесты, собирает автономный Windows x64 `sodk-engine.exe`, встраивает его в bundle, собирает per-user Inno Setup установщик и публикует установщик с SHA-256. Он проверяет согласованность версии тега, XML-манифеста и AutoLISP. В V1.0.2 Go-движок уже включён в установщик.
+Workflow `.github/workflows/release-autocad2024.yml` срабатывает на тегах `VMAJOR.MINOR.PATCH`: запускает Go- и Python-тесты, собирает автономный Windows x64 `sodk-engine.exe`, встраивает его в bundle, собирает per-user Inno Setup установщик и публикует установщик с SHA-256. Он проверяет согласованность версии тега, XML-манифеста и AutoLISP. В V1.0.3 Go-движок уже включён в установщик.
 
 AutoCAD 2024 не распространяется в составе репозитория или установщика. Runtime-проверка команд должна выполняться на целевой лицензированной машине AutoCAD 2024 до проектного применения.

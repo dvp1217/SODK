@@ -1,9 +1,9 @@
 ;;; SODK Pilot for AutoCAD 2024
-;;; Release: V1.0.2
+;;; Release: V1.0.3
 ;;; Generates marked-up SODK draft overlays and a segment schedule from selected
 ;;; 2D/3D AutoCAD curves. Engineering decisions remain the user's responsibility.
 (vl-load-com)
-(setq *sodk-version* "1.0.2")
+(setq *sodk-version* "1.0.3")
 (setq *sodk-regapp* "SODK2024")
 
 (defun sodk:ensure-layer (name color /)
@@ -114,7 +114,7 @@
 
 (defun c:SODKABOUT ()
   (princ (strcat "\nSODK Pilot для AutoCAD 2024, версия " *sodk-version* "."))
-  (princ "\nКоманды: SODKGEN — разметка трасс и предварительная ведомость; SODKUPDATE — проверить GitHub Releases.")
+  (princ "\nКоманды: SODKGEN — разметка и ведомость; SODKOPT — предварительное размещение точек; SODKUPDATE — проверить обновления.")
   (princ "\nРезультат — проектный черновик; проверка соответствия нормам и выпуск РД автоматически не выполняются.")
   (princ)
 )
@@ -300,6 +300,16 @@
   )
 )
 
+(defun sodk:engine-path (/ lsp candidate resolved)
+  (setq lsp (findfile "SODK2024.lsp"))
+  (if lsp
+    (setq candidate (strcat (vl-filename-directory lsp) "\\sodk-engine.exe"))
+  )
+  (if candidate (setq resolved (findfile candidate)))
+  (if (null resolved) (setq resolved (findfile "sodk-engine.exe")))
+  resolved
+)
+
 (defun c:SODKOPT (/ *error* olderr ss factor maxzone mingap step snap clicktol strategy
                     i ename obj handle runlength access point closest station kind records
                     requestpath resultpath csvpath engine commandline shell exitcode stream
@@ -313,9 +323,9 @@
     (setq *error* olderr)
     (princ)
   )
-  (setq engine (findfile "sodk-engine.exe"))
+  (setq engine (sodk:engine-path))
   (if (null engine)
-    (princ "\nGo-движок не найден. Переустановите SODK Pilot V1.0.2 или проверьте каталог ApplicationPlugins.")
+    (princ "\nGo-движок не найден. Переустановите SODK Pilot V1.0.3 или проверьте каталог ApplicationPlugins.")
     (progn
       (princ "\nВыберите независимые непрерывные контрольные прогоны: LINE, полилинии или дуги.")
       (princ "\nКаждый объект считается отдельным участком между уже существующими граничными точками; ветвления автоматически не распознаются.")
