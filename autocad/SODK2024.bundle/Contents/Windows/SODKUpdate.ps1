@@ -30,7 +30,7 @@ try {
     Set-ItemProperty -Path $cachePath -Name $cacheName -Value ([DateTime]::UtcNow.ToString('o'))
 
     $versionFile = Join-Path $PSScriptRoot 'SODK.version'
-    $installedText = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { '1.0.4' }
+    $installedText = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { '1.0.5' }
     $installed = [version]($installedText.TrimStart('v', 'V'))
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $headers = @{ 'User-Agent' = 'SODK-AutoCAD2024-Updater/1.0'; 'Accept' = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }

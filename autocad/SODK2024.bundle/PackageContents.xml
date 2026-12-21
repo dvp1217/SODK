@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="SODK Pilot" AppVersion="1.0.4" Description="Пилотный генератор схем СОДК для AutoCAD 2024" Author="SODK Pilot">
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="SODK Pilot" AppVersion="1.0.5" Description="Пилотный генератор схем СОДК для AutoCAD 2024" Author="SODK Pilot">
   <CompanyDetails Name="SODK Pilot" />
   <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
   <Components>

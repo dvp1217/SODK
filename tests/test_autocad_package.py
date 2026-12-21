@@ -11,8 +11,8 @@ ENGINE_DIR = ROOT / "engine"
 
 def test_bundle_targets_autocad_2024_only():
     root = ET.parse(BUNDLE / "PackageContents.xml").getroot()
-    assert root.attrib["AppVersion"] == "1.0.4"
-    assert (BUNDLE / "Contents" / "Windows" / "SODK.version").read_text(encoding="utf-8").strip() == "1.0.4"
+    assert root.attrib["AppVersion"] == "1.0.5"
+    assert (BUNDLE / "Contents" / "Windows" / "SODK.version").read_text(encoding="utf-8").strip() == "1.0.5"
     runtime = root.find("RuntimeRequirements")
     assert runtime is not None
     assert runtime.attrib["SeriesMin"] == runtime.attrib["SeriesMax"] == "R24.3"
@@ -62,7 +62,9 @@ def test_lisp_parentheses_are_balanced_and_required_commands_exist():
     assert '(setq engine (sodk:engine-path))' in source
     assert '(defun sodk:companion-path' in source
     assert '(getenv "APPDATA")' in source
-    assert 'vl-file-syst-exists-p' in source
+    assert '(if full (setq probe (open full "r")))' in source
+    assert '(progn (close probe) full)' in source
+    assert 'vl-file-syst-exists-p' not in source
     assert '"schemaVersion\\":1' in source
     assert "-strategy " in source
 

@@ -63,7 +63,7 @@ jobs:
           $engine = Join-Path $engineDir 'sodk-engine.exe'
           $versionOutput = (& $engine -version | Out-String).Trim()
           Write-Host "Engine reports: $versionOutput"
-          if ($LASTEXITCODE -ne 0 -or $versionOutput -ne 'SODK Go Engine 1.0.4') { throw "Go engine smoke test failed: $versionOutput" }
+          if ($LASTEXITCODE -ne 0 -or $versionOutput -ne 'SODK Go Engine 1.0.5') { throw "Go engine smoke test failed: $versionOutput" }
 
       - name: Run the sample project against the bundled engine
         shell: pwsh
@@ -83,7 +83,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          if ($tag -notmatch '^V(\d+\.\d+\.\d+)$') { throw "Expected a semantic version tag such as V1.0.4; got $tag" }
+          if ($tag -notmatch '^V(\d+\.\d+\.\d+)$') { throw "Expected a semantic version tag such as V1.0.5; got $tag" }
           $version = $Matches[1]
           [xml]$package = Get-Content 'autocad\SODK2024.bundle\PackageContents.xml' -Raw
           if ($package.ApplicationPackage.AppVersion -ne $version) { throw "Package version $($package.ApplicationPackage.AppVersion) does not match tag $tag" }

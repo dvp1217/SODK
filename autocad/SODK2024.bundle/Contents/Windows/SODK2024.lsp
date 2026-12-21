@@ -1,9 +1,9 @@
 ;;; SODK Pilot for AutoCAD 2024
-;;; Release: V1.0.4
+;;; Release: V1.0.5
 ;;; Generates marked-up SODK draft overlays and a segment schedule from selected
 ;;; 2D/3D AutoCAD curves. Engineering decisions remain the user's responsibility.
 (vl-load-com)
-(setq *sodk-version* "1.0.4")
+(setq *sodk-version* "1.0.5")
 (setq *sodk-regapp* "SODK2024")
 
 (defun sodk:ensure-layer (name color /)
@@ -96,14 +96,18 @@
   (sodk:make-text midpoint textheight label "SODK2024-LABELS")
 )
 
-(defun sodk:companion-path (name / appdata folder full)
+(defun sodk:companion-path (name / appdata folder full probe)
   (setq appdata (getenv "APPDATA"))
   (if appdata
     (setq folder (strcat appdata (chr 92) "Autodesk" (chr 92) "ApplicationPlugins"
                          (chr 92) "SODK2024.bundle" (chr 92) "Contents" (chr 92) "Windows"))
   )
   (if folder (setq full (strcat folder (chr 92) name)))
-  (if (and full (vl-file-syst-exists-p full)) full (findfile name))
+  (if full (setq probe (open full "r")))
+  (if probe
+    (progn (close probe) full)
+    (findfile name)
+  )
 )
 
 (defun sodk:startup-update-check (/ updater commandline)
@@ -319,7 +323,7 @@
   )
   (setq engine (sodk:engine-path))
   (if (null engine)
-    (princ "\nGo-движок не найден. Переустановите SODK Pilot V1.0.4 или проверьте каталог ApplicationPlugins.")
+    (princ "\nGo-движок не найден. Переустановите SODK Pilot V1.0.5 или проверьте каталог ApplicationPlugins.")
     (progn
       (princ "\nВыберите независимые непрерывные контрольные прогоны: LINE, полилинии или дуги.")
       (princ "\nКаждый объект считается отдельным участком между уже существующими граничными точками; ветвления автоматически не распознаются.")
