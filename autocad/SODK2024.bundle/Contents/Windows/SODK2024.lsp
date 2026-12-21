@@ -8,24 +8,24 @@
 
 (defun sodk:ensure-layer (name color /)
   (if (not (tblsearch "LAYER" name))
-    (entmakex (list '(0 . "LAYER") '(100 . "AcDbSymbolTableRecord") '(100 . "AcDbLayerTableRecord")
-                    (cons 2 name) '(70 . 0) (cons 62 color) '(6 . "Continuous")))
+    (entmake (list '(0 . "LAYER") '(100 . "AcDbSymbolTableRecord") '(100 . "AcDbLayerTableRecord")
+                   (cons 2 name) '(70 . 0) (cons 62 color) '(6 . "Continuous")))
   )
   name
 )
 
 (defun sodk:make-line (p1 p2 layer /)
-  (entmakex (list '(0 . "LINE") '(100 . "AcDbEntity") (cons 8 layer)
+  (entmake (list '(0 . "LINE") '(100 . "AcDbEntity") (cons 8 layer)
                   '(100 . "AcDbLine") (cons 10 p1) (cons 11 p2)))
 )
 
 (defun sodk:make-circle (pt radius layer /)
-  (entmakex (list '(0 . "CIRCLE") '(100 . "AcDbEntity") (cons 8 layer)
+  (entmake (list '(0 . "CIRCLE") '(100 . "AcDbEntity") (cons 8 layer)
                   '(100 . "AcDbCircle") (cons 10 pt) (cons 40 radius)))
 )
 
 (defun sodk:make-text (pt height value layer /)
-  (entmakex (list '(0 . "TEXT") '(100 . "AcDbEntity") (cons 8 layer)
+  (entmake (list '(0 . "TEXT") '(100 . "AcDbEntity") (cons 8 layer)
                   '(100 . "AcDbText") (cons 10 pt) (cons 40 height)
                   (cons 1 value) (cons 7 (getvar "TEXTSTYLE")) (cons 50 0.0)
                   '(72 . 0) '(73 . 0) (cons 210 '(0.0 0.0 1.0))))

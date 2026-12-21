@@ -52,6 +52,8 @@ def test_lisp_parentheses_are_balanced_and_required_commands_exist():
     assert depth == 0
     for command in ("c:SODKGEN", "c:SODKUPDATE", "c:SODKABOUT"):
         assert f"(defun {command}" in source
+    assert "(entmake (list" in source
+    assert "entmakex" not in source
 
 
 def test_updater_uses_latest_release_and_verifies_hash_without_tokens():
