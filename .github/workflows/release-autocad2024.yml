@@ -1,0 +1,149 @@
+name: Build and publish AutoCAD 2024 release
+
+on:
+  push:
+    tags:
+      - 'V*'
+
+permissions:
+  contents: write
+
+jobs:
+  autocad2024-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.x'
+          cache-dependency-path: engine/go.mod
+
+      - name: Set up Python for package tests
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Test Go placement engine
+        working-directory: engine
+        run: go test ./...
+
+      - name: Build bundled Windows x64 engine
+        working-directory: engine
+        shell: pwsh
+        run: |
+          try {
+            $env:GOOS = 'windows'
+            $env:GOARCH = 'amd64'
+            $env:CGO_ENABLED = '0'
+            $repoRoot = (Resolve-Path '..').Path
+            $relativeDir = Join-Path $repoRoot 'autocad/SODK2024.bundle/Contents/Windows'
+            if (-not (Test-Path $relativeDir)) { throw "Engine destination directory missing from $($PWD): $relativeDir" }
+            $engineDir = (Resolve-Path $relativeDir).Path
+            $engine = Join-Path $engineDir 'sodk-engine.exe'
+            Write-Host "Building Go engine to $engine"
+            $buildOutput = & go build -trimpath -ldflags '-s -w' -o $engine ./cmd/sodk-engine 2>&1
+            $buildExitCode = $LASTEXITCODE
+            $buildOutput | ForEach-Object { Write-Host $_ }
+            if ($buildExitCode -ne 0) { throw "go build exit $buildExitCode; $($buildOutput -join ' ')" }
+            if (-not (Test-Path $engine)) { throw "Go engine was not created at $engine" }
+            Write-Host "Built Go engine ($((Get-Item $engine).Length) bytes)"
+          } catch {
+            $message = $_.Exception.Message -replace '[\r\n]+', ' '
+            Write-Host "::error title=Windows engine build failed::$message"
+            exit 1
+          }
+
+      - name: Smoke-test Windows Go engine
+        shell: pwsh
+        run: |
+          $engineDir = (Resolve-Path 'autocad/SODK2024.bundle/Contents/Windows').Path
+          $engine = Join-Path $engineDir 'sodk-engine.exe'
+          $versionOutput = (& $engine -version | Out-String).Trim()
+          Write-Host "Engine reports: $versionOutput"
+          if ($LASTEXITCODE -ne 0 -or $versionOutput -ne 'Движок СОДК 1.0.6') { throw "Go engine smoke test failed: $versionOutput" }
+
+      - name: Run the sample project against the bundled engine
+        shell: pwsh
+        run: |
+          $engineDir = (Resolve-Path 'autocad/SODK2024.bundle/Contents/Windows').Path
+          $engine = Join-Path $engineDir 'sodk-engine.exe'
+          $testScript = Join-Path $PWD 'engine/testproject/run-demo.ps1'
+          & $testScript -EnginePath $engine -OutputDirectory (Join-Path $env:RUNNER_TEMP 'sodk-testproject')
+          if ($LASTEXITCODE -ne 0) { throw "Sample project failed: $LASTEXITCODE" }
+
+      - name: Set up Python package tests
+        run: |
+          python -m pip install pytest==8.3.5
+          python -m pytest -q
+
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^V(\d+\.\d+\.\d+)$') { throw "Expected a semantic version tag such as V1.0.6; got $tag" }
+          $version = $Matches[1]
+          [xml]$package = Get-Content 'autocad\SODK2024.bundle\PackageContents.xml' -Raw
+          if ($package.ApplicationPackage.AppVersion -ne $version) { throw "Package version $($package.ApplicationPackage.AppVersion) does not match tag $tag" }
+          $versionFile = (Get-Content 'autocad\SODK2024.bundle\Contents\Windows\SODK.version' -Raw).Trim()
+          if ($versionFile -ne $version) { throw "SODK.version $versionFile does not match tag $tag" }
+          $lisp = Get-Content 'autocad\SODK2024.bundle\Contents\Windows\SODK2024.lsp' -Raw
+          if ($lisp -notmatch [regex]::Escape("(setq *sodk-version* `"$version`")")) { throw "AutoLISP version does not match tag $tag" }
+          $engine = 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe'
+          if (-not (Test-Path $engine)) { throw 'The Go engine must be built before packaging.' }
+          $guide = Get-Content 'docs/user-guide.md' -Raw
+          if (-not $guide.Contains('@VERSION@')) { throw 'User guide must include the @VERSION@ release placeholder.' }
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed: $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found: $iscc" }
+
+      - name: Build AutoCAD 2024 per-user installer
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc "/DAppVersion=$version" "/DAppTag=$tag" installer\SODK2024.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
+          $installer = "dist\SODK2024-Setup-$tag.exe"
+          if (-not (Test-Path $installer)) { throw "Installer was not created: $installer" }
+
+      - name: Create SHA-256 manifest
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $file = "dist\SODK2024-Setup-$tag.exe"
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  SODK2024-Setup-$tag.exe" | Set-Content -Path 'dist\SHA256SUMS.txt' -Encoding ascii
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $guideName = "SODK-User-Guide-$tag.md"
+          $guidePath = Join-Path 'dist' $guideName
+          $guideText = (Get-Content 'docs/user-guide.md' -Raw).Replace('@VERSION@', $tag)
+          [System.IO.File]::WriteAllText((Join-Path $PWD $guidePath), $guideText, [System.Text.UTF8Encoding]::new($false))
+          @"
+          Пилот СОДК $tag для AutoCAD 2024 (Windows x64).
+
+          В комплект включён автономный расчётный модуль размещения контрольных точек. Команда SODKOPT рассчитывает варианты для выбранных независимых трасс и добавляет выбранный вариант на отдельный слой DWG. По запросу команда создаёт печатный HTML-комплект. Входные проектные сведения вводятся в JSON по шаблону, входящему в bundle.
+
+          Перед запуском сохраните копию DWG. Единицы чертежа, предельную длину зоны, минимальный интервал, шаг поиска и радиус привязки задаёт пользователь. Камеры и углы отмечаются вручную. Программа не извлекает сетевую топологию из DWG и не подменяет утверждённые проектные решения.
+
+          Результаты — проектный черновик, не подтверждение соответствия нормам. Сведения, соединения, оборудование, кабельные длины, монтажные позиции и критерии ПНР должны быть подтверждены ответственным проектировщиком. Интерфейс и установщик локализованы на русский язык. Автообновление выполняется через SODKUPDATE.
+
+          Руководство пользователя $tag: https://github.com/dvp1217/SODK/releases/download/$tag/$guideName
+          "@ | Set-Content -Path 'dist\release-notes.md' -Encoding utf8
+          gh release create $tag "dist\SODK2024-Setup-$tag.exe" dist\SHA256SUMS.txt $guidePath --title "Пилот СОДК $tag для AutoCAD 2024" --notes-file dist\release-notes.md

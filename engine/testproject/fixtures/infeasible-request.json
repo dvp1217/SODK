@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "maxZoneM": 30,
+  "minGapM": 40,
+  "stepM": 1,
+  "snapRadiusM": 0,
+  "runs": [
+    {
+      "id": "SHORT",
+      "handle": "B201",
+      "lengthM": 100,
+      "accessPoints": []
+    }
+  ]
+}

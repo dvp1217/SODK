@@ -1,0 +1,30 @@
+{
+  "economy": {
+    "feasible": true,
+    "intermediateCount": 3,
+    "zoneCount": 6,
+    "maxZoneM": 210,
+    "fieldPointCount": 0
+  },
+  "balanced": {
+    "feasible": true,
+    "intermediateCount": 4,
+    "zoneCount": 7,
+    "maxZoneM": 200,
+    "fieldPointCount": 2
+  },
+  "precision": {
+    "feasible": true,
+    "intermediateCount": 5,
+    "zoneCount": 8,
+    "maxZoneM": 150,
+    "fieldPointCount": 5
+  },
+  "access": {
+    "feasible": true,
+    "intermediateCount": 3,
+    "zoneCount": 6,
+    "maxZoneM": 210,
+    "fieldPointCount": 0
+  }
+}

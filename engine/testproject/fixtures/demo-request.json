@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "maxZoneM": 250,
+  "minGapM": 30,
+  "stepM": 1,
+  "snapRadiusM": 5,
+  "runs": [
+    {
+      "id": "R1",
+      "handle": "A101",
+      "lengthM": 600,
+      "accessPoints": [
+        { "stationM": 200, "kind": "chamber" },
+        { "stationM": 400, "kind": "chamber" }
+      ]
+    },
+    {
+      "id": "R2",
+      "handle": "A102",
+      "lengthM": 420,
+      "accessPoints": [
+        { "stationM": 210, "kind": "bend" }
+      ]
+    },
+    {
+      "id": "R3",
+      "handle": "A103",
+      "lengthM": 100,
+      "accessPoints": []
+    }
+  ]
+}

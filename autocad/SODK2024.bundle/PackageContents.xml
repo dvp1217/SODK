@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" Name="Пилот СОДК" AppVersion="1.0.6" Description="Пилотный генератор схем СОДК для AutoCAD 2024" Author="СОДК">
+  <CompanyDetails Name="Пилот СОДК" />
+  <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.3" SeriesMax="R24.3" />
+  <Components>
+    <ComponentEntry AppName="Пилот СОДК для AutoCAD 2024" ModuleName="./Contents/Windows/SODK2024.lsp" LoadOnAutoCADStartup="True" LoadOnCommandInvocation="False" LoadOnProxyDetection="False" />
+  </Components>
+</ApplicationPackage>
