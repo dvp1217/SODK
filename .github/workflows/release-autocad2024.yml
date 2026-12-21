@@ -38,7 +38,7 @@ jobs:
             $env:GOARCH = 'amd64'
             $env:CGO_ENABLED = '0'
             $relativeDir = 'autocad/SODK2024.bundle/Contents/Windows'
-            if (-not (Test-Path $relativeDir)) { throw "Engine destination directory missing from $PWD: $relativeDir" }
+            if (-not (Test-Path $relativeDir)) { throw "Engine destination directory missing from $($PWD): $relativeDir" }
             $engineDir = (Resolve-Path $relativeDir).Path
             $engine = Join-Path $engineDir 'sodk-engine.exe'
             Write-Host "Building Go engine to $engine"
