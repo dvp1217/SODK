@@ -8,3 +8,6 @@ build/
 dist/
 *.egg-info/
 *.sodk.json
+
+# Generated download bundle; source test-project files are tracked separately.
+engine/testproject/SODK-Optimizer-TestProject.zip

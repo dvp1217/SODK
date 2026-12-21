@@ -1,16 +1,18 @@
 from pathlib import Path
-import re
+import json
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "autocad" / "SODK2024.bundle"
 LISP = BUNDLE / "Contents" / "Windows" / "SODK2024.lsp"
 UPDATER = BUNDLE / "Contents" / "Windows" / "SODKUpdate.ps1"
+ENGINE_DIR = ROOT / "engine"
 
 
 def test_bundle_targets_autocad_2024_only():
     root = ET.parse(BUNDLE / "PackageContents.xml").getroot()
-    assert root.attrib["AppVersion"] == "1.0.1"
+    assert root.attrib["AppVersion"] == "1.0.2"
+    assert (BUNDLE / "Contents" / "Windows" / "SODK.version").read_text(encoding="utf-8").strip() == "1.0.2"
     runtime = root.find("RuntimeRequirements")
     assert runtime is not None
     assert runtime.attrib["SeriesMin"] == runtime.attrib["SeriesMax"] == "R24.3"
@@ -50,10 +52,13 @@ def test_lisp_parentheses_are_balanced_and_required_commands_exist():
             assert depth >= 0
     assert not in_string
     assert depth == 0
-    for command in ("c:SODKGEN", "c:SODKUPDATE", "c:SODKABOUT"):
+    for command in ("c:SODKGEN", "c:SODKOPT", "c:SODKUPDATE", "c:SODKABOUT"):
         assert f"(defun {command}" in source
     assert "(entmake (list" in source
     assert "entmakex" not in source
+    assert 'findfile "sodk-engine.exe"' in source
+    assert '"schemaVersion\\":1' in source
+    assert "-strategy " in source
 
 
 def test_updater_uses_latest_release_and_verifies_hash_without_tokens():
@@ -70,3 +75,40 @@ def test_installer_is_per_user_and_targets_autocad_plugin_folder():
     assert "PrivilegesRequired=lowest" in script
     assert "ApplicationPlugins\\SODK2024.bundle" in script
     assert "SODK2024.bundle\\*" in script
+
+
+def test_go_engine_is_dependency_free_and_release_pipeline_builds_it():
+    manifest = (ENGINE_DIR / "go.mod").read_text(encoding="utf-8")
+    assert "module github.com/dvp1217/SODK/engine" in manifest
+    assert "require " not in manifest
+    for source in (
+        ENGINE_DIR / "cmd" / "sodk-engine" / "main.go",
+        ENGINE_DIR / "internal" / "optimizer" / "optimize.go",
+        ENGINE_DIR / "internal" / "optimizer" / "validate.go",
+        ENGINE_DIR / "internal" / "optimizer" / "optimizer_test.go",
+    ):
+        assert source.is_file()
+    workflow = (ROOT / ".github" / "workflows" / "release-autocad2024.yml").read_text(encoding="utf-8")
+    assert "go test ./..." in workflow
+    assert "GOOS = 'windows'" in workflow
+    assert "sodk-engine.exe" in workflow
+    assert "Validate release version" in workflow
+    assert "run-demo.ps1" in workflow
+
+
+def test_sample_test_project_has_valid_and_negative_fixtures():
+    project = ENGINE_DIR / "testproject"
+    demo = json.loads((project / "fixtures" / "demo-request.json").read_text(encoding="utf-8"))
+    expected = json.loads((project / "fixtures" / "expected-summary.json").read_text(encoding="utf-8"))
+    infeasible = json.loads((project / "fixtures" / "infeasible-request.json").read_text(encoding="utf-8"))
+    assert demo["schemaVersion"] == 1
+    assert len(demo["runs"]) == 3
+    assert set(expected) == {"economy", "balanced", "precision", "access"}
+    assert all(summary["feasible"] for summary in expected.values())
+    assert infeasible["minGapM"] > infeasible["maxZoneM"]
+    assert len(infeasible["runs"]) == 1
+    assert (project / "run-demo.ps1").is_file()
+    assert (project / "verify_demo.py").is_file()
+    dxf = (project / "drawing" / "SODK-Optimizer-TestProject.dxf").read_text(encoding="ascii")
+    assert "AC1032" in dxf and "$INSUNITS" in dxf
+    assert "SODK-TEST-ROUTES" in dxf and "SODK-TEST-ACCESS" in dxf

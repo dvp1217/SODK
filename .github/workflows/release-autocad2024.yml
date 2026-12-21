@@ -15,22 +15,60 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.23.x'
+          cache-dependency-path: engine/go.mod
+
       - name: Set up Python for package tests
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
-      - name: Test AutoCAD bundle package
+      - name: Test Go placement engine
+        working-directory: engine
+        run: go test ./...
+
+      - name: Build bundled Windows x64 engine
+        shell: pwsh
+        run: |
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          go build -trimpath -ldflags '-s -w' -o 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe' ./engine/cmd/sodk-engine
+          if ($LASTEXITCODE -ne 0) { throw "Go engine build failed: $LASTEXITCODE" }
+          $engine = 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe'
+          if (-not (Test-Path $engine)) { throw 'Go engine was not created.' }
+          $versionOutput = & $engine -version
+          if ($LASTEXITCODE -ne 0 -or $versionOutput -ne 'SODK Go Engine 1.0.2') { throw "Go engine smoke test failed: $versionOutput" }
+
+      - name: Run the sample project against the bundled engine
+        shell: pwsh
+        run: |
+          $engine = 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe'
+          & 'engine\testproject\run-demo.ps1' -EnginePath $engine -OutputDirectory (Join-Path $env:RUNNER_TEMP 'sodk-testproject')
+          if ($LASTEXITCODE -ne 0) { throw "Sample project failed: $LASTEXITCODE" }
+
+      - name: Set up Python package tests
         run: |
           python -m pip install pytest==8.3.5
           python -m pytest -q
 
-      - name: Validate initial release tag
+      - name: Validate release version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_NAME -ne 'V1.0.1') { throw "Initial release workflow expects V1.0.1; got $env:GITHUB_REF_NAME" }
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^V(\d+\.\d+\.\d+)$') { throw "Expected a semantic version tag such as V1.0.2; got $tag" }
+          $version = $Matches[1]
           [xml]$package = Get-Content 'autocad\SODK2024.bundle\PackageContents.xml' -Raw
-          if ($package.ApplicationPackage.AppVersion -ne '1.0.1') { throw 'Package version does not match V1.0.1' }
+          if ($package.ApplicationPackage.AppVersion -ne $version) { throw "Package version $($package.ApplicationPackage.AppVersion) does not match tag $tag" }
+          $versionFile = (Get-Content 'autocad\SODK2024.bundle\Contents\Windows\SODK.version' -Raw).Trim()
+          if ($versionFile -ne $version) { throw "SODK.version $versionFile does not match tag $tag" }
+          $lisp = Get-Content 'autocad\SODK2024.bundle\Contents\Windows\SODK2024.lsp' -Raw
+          if ($lisp -notmatch [regex]::Escape("(setq *sodk-version* `"$version`")")) { throw "AutoLISP version does not match tag $tag" }
+          $engine = 'autocad\SODK2024.bundle\Contents\Windows\sodk-engine.exe'
+          if (-not (Test-Path $engine)) { throw 'The Go engine must be built before packaging.' }
 
       - name: Ensure Inno Setup is installed
         shell: pwsh
@@ -45,30 +83,35 @@ jobs:
       - name: Build AutoCAD 2024 per-user installer
         shell: pwsh
         run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.Substring(1)
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & $iscc /DAppVersion=1.0.1 /DAppTag=V1.0.1 installer\SODK2024.iss
+          & $iscc "/DAppVersion=$version" "/DAppTag=$tag" installer\SODK2024.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
-          if (-not (Test-Path 'dist\SODK2024-Setup-V1.0.1.exe')) { throw 'Installer was not created.' }
+          $installer = "dist\SODK2024-Setup-$tag.exe"
+          if (-not (Test-Path $installer)) { throw "Installer was not created: $installer" }
 
       - name: Create SHA-256 manifest
         shell: pwsh
         run: |
-          $file = 'dist\SODK2024-Setup-V1.0.1.exe'
+          $tag = $env:GITHUB_REF_NAME
+          $file = "dist\SODK2024-Setup-$tag.exe"
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  SODK2024-Setup-V1.0.1.exe" | Set-Content -Path 'dist\SHA256SUMS.txt' -Encoding ascii
+          "$hash  SODK2024-Setup-$tag.exe" | Set-Content -Path 'dist\SHA256SUMS.txt' -Encoding ascii
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          @'
-          SODK Pilot V1.0.1 для AutoCAD 2024 (Windows x64).
+          $tag = $env:GITHUB_REF_NAME
+          @"
+          SODK Pilot $tag для AutoCAD 2024 (Windows x64).
 
-          Установщик копирует AutoLISP bundle в пользовательский каталог Autodesk ApplicationPlugins. После установки перезапустите AutoCAD 2024. Команды: SODKGEN, SODKABOUT, SODKUPDATE.
+          В комплект включён автономный Go-движок размещения контрольных точек. Команда SODKOPT вычисляет предварительные варианты для выбранных независимых линейных прогонов и добавляет выбранный вариант отдельными слоями в текущий DWG.
 
-          SODKGEN создаёт в текущем DWG слой разметки и предварительную ведомость по выбранным линиям/полилиниям/дугам, длинам кривых и контрольным точкам, отмеченным пользователем. Сохраните копию исходного DWG перед генерацией. Печать в PDF выполняется штатным AutoCAD через DWG To PDF.pc3.
+          Перед запуском сохраните копию DWG. Единицы чертежа, предельную длину зоны, минимальный интервал, шаг поиска и радиус привязки задаёт пользователь. Камеры и углы нужно отметить вручную. Ветвления, кольцевые схемы, распознавание оборудования, электрические соединения и нормативная проверка автоматически не выполняются.
 
-          Важно: это проектный черновик. Диаметры вводятся пользователем, точки контроля задаются вручную. Автоматическое распознавание оборудования, расчет схем электрических соединений и нормативная проверка не выполняются. Все решения и документацию должен проверить ответственный проектировщик.
-          '@ | Set-Content -Path 'dist\release-notes.md' -Encoding utf8
-          gh release create V1.0.1 dist\SODK2024-Setup-V1.0.1.exe dist\SHA256SUMS.txt --title 'SODK Pilot V1.0.1 for AutoCAD 2024' --notes-file dist\release-notes.md
+          Результаты — проектный черновик, не подтверждение соответствия нормам. Все параметры и размещение должны быть проверены ответственным проектировщиком. Автообновление доступно через SODKUPDATE и штатную проверку GitHub Release.
+          "@ | Set-Content -Path 'dist\release-notes.md' -Encoding utf8
+          gh release create $tag "dist\SODK2024-Setup-$tag.exe" dist\SHA256SUMS.txt --title "SODK Pilot $tag for AutoCAD 2024" --notes-file dist\release-notes.md
