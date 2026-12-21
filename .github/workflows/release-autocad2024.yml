@@ -1,0 +1,74 @@
+name: Build and publish AutoCAD 2024 release
+
+on:
+  push:
+    tags:
+      - 'V*'
+
+permissions:
+  contents: write
+
+jobs:
+  autocad2024-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python for package tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test AutoCAD bundle package
+        run: |
+          python -m pip install pytest==8.3.5
+          python -m pytest -q
+
+      - name: Validate initial release tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -ne 'V1.0.1') { throw "Initial release workflow expects V1.0.1; got $env:GITHUB_REF_NAME" }
+          [xml]$package = Get-Content 'autocad\SODK2024.bundle\PackageContents.xml' -Raw
+          if ($package.ApplicationPackage.AppVersion -ne '1.0.1') { throw 'Package version does not match V1.0.1' }
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed: $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found: $iscc" }
+
+      - name: Build AutoCAD 2024 per-user installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc /DAppVersion=1.0.1 /DAppTag=V1.0.1 installer\SODK2024.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compiler failed: $LASTEXITCODE" }
+          if (-not (Test-Path 'dist\SODK2024-Setup-V1.0.1.exe')) { throw 'Installer was not created.' }
+
+      - name: Create SHA-256 manifest
+        shell: pwsh
+        run: |
+          $file = 'dist\SODK2024-Setup-V1.0.1.exe'
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  SODK2024-Setup-V1.0.1.exe" | Set-Content -Path 'dist\SHA256SUMS.txt' -Encoding ascii
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          @'
+          SODK Pilot V1.0.1 для AutoCAD 2024 (Windows x64).
+
+          Установщик копирует AutoLISP bundle в пользовательский каталог Autodesk ApplicationPlugins. После установки перезапустите AutoCAD 2024. Команды: SODKGEN, SODKABOUT, SODKUPDATE.
+
+          SODKGEN создаёт в текущем DWG слой разметки и предварительную ведомость по выбранным линиям/полилиниям/дугам, длинам кривых и контрольным точкам, отмеченным пользователем. Сохраните копию исходного DWG перед генерацией. Печать в PDF выполняется штатным AutoCAD через DWG To PDF.pc3.
+
+          Важно: это проектный черновик. Диаметры вводятся пользователем, точки контроля задаются вручную. Автоматическое распознавание оборудования, расчет схем электрических соединений и нормативная проверка не выполняются. Все решения и документацию должен проверить ответственный проектировщик.
+          '@ | Set-Content -Path 'dist\release-notes.md' -Encoding utf8
+          gh release create V1.0.1 dist\SODK2024-Setup-V1.0.1.exe dist\SHA256SUMS.txt --title 'SODK Pilot V1.0.1 for AutoCAD 2024' --notes-file dist\release-notes.md
